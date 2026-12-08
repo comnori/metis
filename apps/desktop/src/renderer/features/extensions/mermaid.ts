@@ -3,6 +3,7 @@ import { safeSvg } from '../../shared/lib/preview-svg';
 import type { Diagnostic } from '@metis/contracts';
 import type { PreviewTheme } from '../../shared/model/appearance';
 import { DiagramCache, scopeDiagramSvg } from './diagram-cache';
+import { t } from '../../shared/i18n';
 
 export type MermaidCacheEntry = { svg: string } | { error: string };
 
@@ -15,11 +16,11 @@ export interface MermaidPreviewResult {
 export function describeMermaidFailure(block: HTMLElement, error: unknown): Diagnostic {
   const relativePath = block.dataset.mermaidPath ?? '';
   const line = Math.max(1, Number(block.dataset.mermaidLine) || 1);
-  const message = error instanceof Error ? error.message.split('\n')[0] : '알 수 없는 Mermaid 오류';
+  const message = error instanceof Error ? error.message.split('\n')[0] : t('알 수 없는 Mermaid 오류');
   block.classList.add('metis-mermaid-error');
-  const notice = block.ownerDocument.createElement('p'); notice.textContent = `Mermaid 렌더링 오류: ${message}`;
+  const notice = block.ownerDocument.createElement('p'); notice.textContent = t('Mermaid 렌더링 오류: {message}', { message });
   block.querySelector('pre')?.before(notice);
-  return { relativePath, line, message: `Mermaid 렌더링 오류: ${message}` };
+  return { relativePath, line, message: t('Mermaid 렌더링 오류: {message}', { message }) };
 }
 
 let renderQueue: Promise<unknown> = Promise.resolve();
@@ -63,7 +64,7 @@ async function renderDiagramBlocks(html: string, theme: PreviewTheme, signal: Ab
         const engine = await initialize();
         if (signal?.aborted) break;
         try { value = { svg: safeSvg((await engine.render(`metis-mermaid-${index}`, source)).svg) }; }
-        catch (error) { value = { error: error instanceof Error ? error.message.split('\n')[0] : '알 수 없는 Mermaid 오류' }; }
+        catch (error) { value = { error: error instanceof Error ? error.message.split('\n')[0] : t('알 수 없는 Mermaid 오류') }; }
         if (signal?.aborted) break;
         cache.set(key, value, ('svg' in value ? value.svg.length : value.error.length) * 2);
       }
@@ -83,8 +84,8 @@ async function renderDiagramBlocks(html: string, theme: PreviewTheme, signal: Ab
 }
 
 export const mermaidExtension: ExtensionDefinition = {
-  id: 'mermaid', name: 'Mermaid 다이어그램', defaultEnabled: true,
-  description: '[mermaid] 블록을 다이어그램으로 표시합니다. 비활성화하면 원문 코드를 표시합니다.',
+  id: 'mermaid', name: t('Mermaid 다이어그램'), defaultEnabled: true,
+  description: t('[mermaid] 블록을 다이어그램으로 표시합니다. 비활성화하면 원문 코드를 표시합니다.'),
   activate(api) {
     const cache = new DiagramCache<MermaidCacheEntry>();
     api.preview('diagrams', async ({ html, theme }, signal) => {

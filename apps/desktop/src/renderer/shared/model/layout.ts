@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 
 export type LeftPanel = 'files' | 'search' | 'favorites';
 export type RightPanel = 'outline' | 'relations' | 'diagnostics';
@@ -34,6 +35,7 @@ export function readLayout(raw: string | null, legacyRaw?: string | null): Works
 }
 
 export function useLayout(workspaceKey?: string) {
+  const { t } = useI18n();
   const suffix = workspaceKey ?? 'window', key = `metis.layout.v3.${suffix}`, legacyKey = `metis.layout.v1.${suffix}`;
   const load = () => { try { return readLayout(localStorage.getItem(key) ?? localStorage.getItem(`metis.layout.v2.${suffix}`), localStorage.getItem(legacyKey)); } catch { return structuredClone(defaultLayout); } };
   const [stored, setStored] = useState(() => ({ key, value: load() }));
@@ -46,7 +48,7 @@ export function useLayout(workspaceKey?: string) {
   function update(next: WorkspaceLayoutV3) {
     const normalized = { version: 3 as const, left: { ...next.left, width: clampLeft(next.left.width) }, right: { ...next.right, width: clampRight(next.right.width) } };
     setStored({ key, value: normalized });
-    try { localStorage.setItem(key, JSON.stringify(normalized)); setWarning(''); } catch { setWarning('보기 설정을 저장하지 못했습니다. 현재 창에만 적용됩니다.'); }
+    try { localStorage.setItem(key, JSON.stringify(normalized)); setWarning(''); } catch { setWarning(t('보기 설정을 저장하지 못했습니다. 현재 창에만 적용됩니다.')); }
   }
   function activateLeft(active: LeftPanel) {
     if (narrow) { setMobile(mobile === 'left' && value.left.active === active ? undefined : 'left'); update({ ...value, left: { ...value.left, active } }); }

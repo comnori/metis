@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 export interface DiagramView { scale: number; x: number; y: number }
 export type DiagramViews = Map<string, DiagramView>;
 export interface DiagramNavigationOptions {
@@ -36,21 +38,21 @@ export function installDiagramNavigation(doc: Document, views: DiagramViews = ne
     const viewport = svg.parentElement!;
     const key = viewKey(svg, index), view = { ...(views.get(key) ?? { scale: 1, x: 0, y: 0 }) };
     const oldTransform = svg.style.transform, oldOrigin = svg.style.transformOrigin;
-    const toolbar = doc.createElement('div'); toolbar.className = 'metis-diagram-tools'; toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', '다이어그램 보기 조절');
+    const toolbar = doc.createElement('div'); toolbar.className = 'metis-diagram-tools'; toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', t('다이어그램 보기 조절'));
     const hint = doc.createElement('p'); hint.className = 'metis-diagram-hint'; hint.id = `metis-diagram-hint-${index}`;
-    hint.textContent = options.fullscreen ? '드래그·방향키로 이동 · 휠로 확대/축소 · Esc로 닫기' : `드래그로 이동 · Ctrl/⌘+휠로 확대/축소${options.onFullscreen ? ' · 더블클릭으로 전체 화면' : ' · 방향키로 이동'}`;
+    hint.textContent = options.fullscreen ? t('드래그·방향키로 이동 · 휠로 확대/축소 · Esc로 닫기') : options.onFullscreen ? t('드래그로 이동 · Ctrl/⌘+휠로 확대/축소 · 더블클릭으로 전체 화면') : t('드래그로 이동 · Ctrl/⌘+휠로 확대/축소 · 방향키로 이동');
     const button = (label: string, text: string, action: () => void) => {
       const control = doc.createElement('button'); control.type = 'button'; control.setAttribute('aria-label', label); control.title = label; control.textContent = text;
       control.addEventListener('click', action); toolbar.append(control); return control;
     };
-    const minus = button('다이어그램 축소', '−', () => zoom(view.scale / 1.25));
-    const percent = doc.createElement('output'); percent.setAttribute('aria-label', '다이어그램 배율'); toolbar.append(percent);
-    const plus = button('다이어그램 확대', '+', () => zoom(view.scale * 1.25));
-    button('다이어그램 화면에 맞춤', '맞춤', () => { Object.assign(view, { scale: 1, x: 0, y: 0 }); apply(); });
-    if (options.onFullscreen) button('다이어그램 전체 화면', '⛶', () => options.onFullscreen!(svg));
+    const minus = button(t('다이어그램 축소'), '−', () => zoom(view.scale / 1.25));
+    const percent = doc.createElement('output'); percent.setAttribute('aria-label', t('다이어그램 배율')); toolbar.append(percent);
+    const plus = button(t('다이어그램 확대'), '+', () => zoom(view.scale * 1.25));
+    button(t('다이어그램 화면에 맞춤'), t('맞춤'), () => { Object.assign(view, { scale: 1, x: 0, y: 0 }); apply(); });
+    if (options.onFullscreen) button(t('다이어그램 전체 화면'), '⛶', () => options.onFullscreen!(svg));
     viewport.before(toolbar); viewport.after(hint);
     viewport.classList.add('metis-diagram-viewport'); viewport.tabIndex = 0;
-    viewport.setAttribute('role', 'group'); viewport.setAttribute('aria-label', '다이어그램 이동 영역'); viewport.setAttribute('aria-describedby', hint.id);
+    viewport.setAttribute('role', 'group'); viewport.setAttribute('aria-label', t('다이어그램 이동 영역')); viewport.setAttribute('aria-describedby', hint.id);
     function apply() {
       svg.style.transformOrigin = 'center center';
       svg.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;

@@ -1,11 +1,12 @@
 // Export the already rendered SVGs, including D2's embedded fonts and foreignObject labels.
 // A second AsciiDoc conversion would lose extension output and unsaved changes.
+import { t } from '../../shared/i18n';
 export function previewPdfHtml(srcDoc: string, customCss: string): string {
   const doc = new DOMParser().parseFromString(srcDoc, 'text/html');
-  doc.title = doc.querySelector('h1')?.textContent?.trim() || '문서 미리보기';
+  doc.title = doc.querySelector('h1')?.textContent?.trim() || t('문서 미리보기');
   for (const element of doc.querySelectorAll('script,iframe,object,embed,form,input,button,link,base,meta,.metis-d2-tools,.metis-attachment-link')) element.remove();
   for (const media of doc.querySelectorAll('audio,video')) {
-    const note = doc.createElement('p'); note.textContent = '오디오·영상은 미리보기에서 재생할 수 있습니다.'; media.replaceWith(note);
+    const note = doc.createElement('p'); note.textContent = t('오디오·영상은 미리보기에서 재생할 수 있습니다.'); media.replaceWith(note);
   }
   for (const slot of doc.querySelectorAll('[data-preview-asset]')) {
     // D2 animations also contain static boards; print those instead of an arbitrary animation frame.

@@ -1,4 +1,5 @@
 import type { Api, ContextBundle, Result, ScopedRequest } from '@metis/contracts';
+import { t } from '../i18n';
 
 type Work = 'buildContext' | 'queryAi' | 'semanticDiff' | 'generateProposal';
 const cancellation: Record<Work, 'cancelContext' | 'cancelAi' | 'cancelSemanticDiff' | 'cancelProposal'> = {
@@ -34,9 +35,9 @@ export class ReviewOperations {
   }
   private async run(owner: string, label: string, method: Work, request: ScopedRequest): Promise<Result<unknown>> {
     const failure = (code: 'BUSY' | 'CANCELLED' | 'INVALID_REQUEST', message: string): Result<unknown> => ({ ok: false, requestId: request.requestId, error: { code, message, retryable: true } });
-    if (this.closed) return failure('CANCELLED', '작업 공간이 닫혔습니다.');
-    if (this.job) return failure('BUSY', `${this.job.label}에서 작업 중입니다. 진행 위치에서 완료하거나 취소하세요.`);
-    if (method === 'queryAi' && !this.ownsBundle(owner, (request as ScopedRequest & { bundleId: string }).bundleId)) return failure('INVALID_REQUEST', '검토한 맥락이 만료되었습니다. 이 탭에서 맥락을 다시 구성하세요.');
+    if (this.closed) return failure('CANCELLED', t('작업 공간이 닫혔습니다.'));
+    if (this.job) return failure('BUSY', t('{label}에서 작업 중입니다. 진행 위치에서 완료하거나 취소하세요.', { label: this.job.label }));
+    if (method === 'queryAi' && !this.ownsBundle(owner, (request as ScopedRequest & { bundleId: string }).bundleId)) return failure('INVALID_REQUEST', t('검토한 맥락이 만료되었습니다. 이 탭에서 맥락을 다시 구성하세요.'));
     let settle!: () => void;
     const settled = new Promise<void>(resolve => { settle = resolve; });
     const job: OwnedJob = { owner, label, method, request, settled, settle }; this.job = job;
@@ -44,7 +45,7 @@ export class ReviewOperations {
     this.emit();
     try {
       const result = await (this.api[method] as (value: ScopedRequest) => Promise<Result<unknown>>)(request);
-      if (this.closed || this.job !== job || job.cancelled) return failure('CANCELLED', '종료된 작업의 응답입니다.');
+      if (this.closed || this.job !== job || job.cancelled) return failure('CANCELLED', t('종료된 작업의 응답입니다.'));
       if (method === 'buildContext' && result.ok) this.bundle = { owner, id: (result.value as ContextBundle).createdAt };
       return result;
     } finally { if (this.job === job) { this.job = undefined; this.emit(); } job.settle(); }

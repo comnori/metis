@@ -1,7 +1,7 @@
 = Metis — An open-source Obsidian alternative built on AsciiDoc
 :experimental:
 
-English | link:doc/README.ko.adoc[한국어]
+English | link:doc/README.ko.adoc[한국어] | link:README.zh-CN.adoc[简体中文]
 
 Looking for an open-source Obsidian alternative built around AsciiDoc?
 

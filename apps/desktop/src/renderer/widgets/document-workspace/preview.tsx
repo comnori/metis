@@ -15,13 +15,14 @@ import { previewPdfHtml } from './preview-pdf';
 import { alignPreviewToLine } from './preview-position';
 import { installDiagramNavigation, type DiagramViews } from '../../shared/lib/diagram-navigation';
 import { DiagramFullscreen, fullscreenDiagram, type FullscreenDiagram } from './diagram-fullscreen';
+import { t, useI18n } from '../../shared/i18n';
 type PreviewAppearance = Pick<WorkspaceAppearanceV1, 'previewTheme' | 'documentFontSize' | 'documentFontFamily'>;
 export function safePreview(html: string, appearance: PreviewAppearance = defaultAppearance, assets: ReadonlyMap<string, PreviewAsset> = new Map(), resources: AttachmentResource[] = [], relations: Relation[] = []): string {
   // Explain removed embeds without allowing any source-provided iframe into the preview.
   const source = document.createElement('template'); source.innerHTML = html;
   for (const frame of source.content.querySelectorAll('iframe')) {
     const note = document.createElement('p'); note.className = 'metis-embed-unavailable';
-    note.textContent = '영상을 표시할 수 없습니다. 확장 관리에서 YouTube 영상의 활성화 상태와 video::영상ID[youtube] 문법을 확인하세요.';
+    note.textContent = t('영상을 표시할 수 없습니다. 확장 관리에서 YouTube 영상의 활성화 상태와 video::영상ID[youtube] 문법을 확인하세요.');
     frame.replaceWith(note);
   }
   html = source.innerHTML;
@@ -48,28 +49,28 @@ export function safePreview(html: string, appearance: PreviewAppearance = defaul
         element.removeAttribute(attr);
         if (attr === 'src' && ['IMG', 'AUDIO', 'VIDEO'].includes(element.tagName)) element.setAttribute('hidden', '');
         const note = fragment.ownerDocument.createElement('span'); note.className = 'attachment-error';
-        note.textContent = '첨부: ' + target + ' — ' + (resource?.error ?? '표시할 수 없는 로컬 미디어입니다.'); element.after(note);
+        note.textContent = t('첨부: {target} — {message}', { target, message: resource?.error ?? t('표시할 수 없는 로컬 미디어입니다.') }); element.after(note);
       }
       if (attr === 'src' && resource?.token && ['IMG', 'AUDIO', 'VIDEO'].includes(element.tagName)) {
         element.setAttribute('data-attachment-token', resource.token);
-        const link = fragment.ownerDocument.createElement('a'); link.textContent = '첨부 열기'; link.className = 'metis-attachment-link'; link.href = '#'; link.dataset.attachmentToken = resource.token; element.after(link);
+        const link = fragment.ownerDocument.createElement('a'); link.textContent = t('첨부 열기'); link.className = 'metis-attachment-link'; link.href = '#'; link.dataset.attachmentToken = resource.token; element.after(link);
       }
     }
     if (['AUDIO', 'VIDEO'].includes(element.tagName)) { element.setAttribute('controls', ''); element.setAttribute('preload', 'metadata'); }
   }
   for (const anchor of fragment.querySelectorAll('a[href]')) {
     const target = anchor.getAttribute('href')!; if (target.startsWith('#')) continue;
-    if (validWebLink(target)) { anchor.setAttribute('href', '#'); anchor.setAttribute('data-web-url', target); anchor.setAttribute('title', '시스템 브라우저에서 열기: ' + target); continue; }
+    if (validWebLink(target)) { anchor.setAttribute('href', '#'); anchor.setAttribute('data-web-url', target); anchor.setAttribute('title', t('시스템 브라우저에서 열기: {target}', { target })); continue; }
     const matches = previewRelations(target, relations);
     if (matches.length) {
       anchor.removeAttribute('href');
       if (previewDestination(target, relations)) { anchor.setAttribute('href', '#'); anchor.setAttribute('data-document-target', target); }
-      else { const note = fragment.ownerDocument.createElement('span'); note.textContent = ' (참조 위치를 확인하지 못했습니다. 관계 탐색에서 확인하세요.)'; anchor.after(note); }
+      else { const note = fragment.ownerDocument.createElement('span'); note.textContent = t(' (참조 위치를 확인하지 못했습니다. 관계 탐색에서 확인하세요.)'); anchor.after(note); }
       continue;
     }
     const resource = resources.find(r => r.target === target); anchor.removeAttribute('href');
     if (resource?.token) { anchor.setAttribute('href', '#'); anchor.setAttribute('data-attachment-token', resource.token); }
-    else { const note = fragment.ownerDocument.createElement('span'); note.textContent = ' (' + (resource?.error ?? '외부 링크는 지원하지 않습니다.') + ')'; anchor.after(note); }
+    else { const note = fragment.ownerDocument.createElement('span'); note.textContent = resource?.error ? t(' ({message})', { message: resource.error }) : t(' (외부 링크는 지원하지 않습니다.)'); anchor.after(note); }
   }
   const hasVideo = mountPreviewAssets(fragment, assets);
   const hasD2 = [...assets.values()].some(asset => asset.kind === 'd2');
@@ -83,7 +84,7 @@ export function showAttachmentErrors(doc: Document) {
       if (reported || !media.getAttribute('src')) return;
       reported = true;
       const note = doc.createElement('span'); note.className = 'attachment-error';
-      note.textContent = '첨부를 표시하거나 재생할 수 없습니다. 파일 형식과 코덱을 확인하거나 첨부 열기를 사용하세요.'; media.after(note);
+      note.textContent = t('첨부를 표시하거나 재생할 수 없습니다. 파일 형식과 코덱을 확인하거나 첨부 열기를 사용하세요.'); media.after(note);
     };
     media.addEventListener('error', failed, { once: true });
     // A small or invalid resource can finish before the iframe load callback.
@@ -93,6 +94,7 @@ export function showAttachmentErrors(doc: Document) {
 export interface PreviewPosition { text?: string; html?: string; x: number; y: number; outline: number }
 export const previewDebounceMs = defaultAppearance.previewDelayMs;
 export function Preview({ extensions, session, relativePath, text, mode, navigate, onAnalysis, position, editorLine, reveal, appearance, stylesheetVersion, active = true, inspector = true, inspectorTarget }: { extensions: ExtensionRuntime; session: Session; relativePath: string; text: string; mode: 'source' | 'split' | 'preview'; navigate(entry: OutlineEntry): void; onAnalysis(value: Analysis): void; position: PreviewPosition; editorLine(): number; reveal(): void; appearance: WorkspaceAppearanceV1; stylesheetVersion: number; active?: boolean; inspector?: boolean; inspectorTarget?: HTMLElement | null }) {
+  const { t } = useI18n();
   const [analysis, setAnalysis] = useState<Analysis>();
   const [basis, setBasis] = useState<string>();
   const current = !!analysis && basis === text;
@@ -100,7 +102,7 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
   const restore = useRef({ x: position.x, y: position.y });
   const removeScroll = useRef<() => void>(() => {});
   useEffect(() => () => removeScroll.current(), []);
-  const [status, setStatus] = useState('해석 준비 중');
+  const [status, setStatus] = useState(t('해석 준비 중'));
   const [failedAttachment, setFailedAttachment] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [running, setRunning] = useState(true);
@@ -134,7 +136,7 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
   const go = (source: { relativePath: string; line: number }) => { if (current && !running) navigate({ ...source, id: '', title: '', level: 1 }); };
   useEffect(() => {
     let alive = true;
-    setStatus('해석 중 · 이전 미리보기는 현재 편집과 다를 수 있습니다.'); setRunning(true);
+    setStatus(t('해석 중 · 이전 미리보기는 현재 편집과 다를 수 있습니다.')); setRunning(true);
     const timer = setTimeout(async () => {
       try {
         const result = await window.metis.analyzeDocument({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath, text });
@@ -146,9 +148,9 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
           restore.current = { x: position.x, y: position.y };
           position.text = text; position.html = result.value.html;
           setBasis(text); setAnalysis(result.value); accepted.current(result.value);
-          setStatus('현재 문서: 편집 내용 · 포함·참조 파일: 저장본');
+          setStatus(t('현재 문서: 편집 내용 · 포함·참조 파일: 저장본'));
         } else { setBasis(undefined); setStatus(result.error.message); }
-      } catch { if (alive) { setBasis(undefined); setRunning(false); setStatus('해석에 실패했습니다. 원문 편집은 계속할 수 있습니다.'); } }
+      } catch { if (alive) { setBasis(undefined); setRunning(false); setStatus(t('해석에 실패했습니다. 원문 편집은 계속할 수 있습니다.')); } }
     }, appearance.previewDelayMs);
     return () => { alive = false; clearTimeout(timer); };
   }, [session.workspaceId, session.workspaceEpoch, relativePath, text, retry, appearance.previewDelayMs]);
@@ -196,7 +198,7 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
         loadedPreview.current = undefined;
         setPreparedPreview({ analysis, appearance: previewAppearance, version: extensionVersion, value, srcDoc, id: scope.requestId });
         accepted.current({ ...analysis, diagnostics: [...analysis.diagnostics, ...value.diagnostics] });
-      } catch { if (!controller.signal.aborted) setStatus('미리보기를 준비하지 못했습니다. 새로 고침으로 다시 시도하세요.'); }
+      } catch { if (!controller.signal.aborted) setStatus(t('미리보기를 준비하지 못했습니다. 새로 고침으로 다시 시도하세요.')); }
       finally { if (!committed) release(); }
     })();
     return () => controller.abort();
@@ -215,7 +217,7 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
   }, [previewVisible, session.workspaceId, session.workspaceEpoch, retry, appearance.customCssEnabled, stylesheetVersion]);
   const scrollToId = (id: string) => {
     const matches = [...(frame.current?.contentDocument?.querySelectorAll('[id]') ?? [])].filter(e => e.id === id);
-    if (!id || matches.length !== 1) { setStatus('미리보기에서 유일한 절 위치를 확인하지 못했습니다. 원문과 목차를 직접 확인하세요.'); return; }
+    if (!id || matches.length !== 1) { setStatus(t('미리보기에서 유일한 절 위치를 확인하지 못했습니다. 원문과 목차를 직접 확인하세요.')); return; }
     matches[0].scrollIntoView({ block: 'start' });
   };
   useEffect(() => { if (analysis && outline.current) outline.current.scrollTop = position.outline; }, [analysis]);
@@ -257,8 +259,8 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
         if (asset) {
           d2Export.setAttribute('disabled', '');
           void window.metis.exportD2({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, ...d2ExportData(asset, Number(d2Export.dataset.d2Index), d2Export.dataset.d2Export as D2ExportFormat) })
-            .then(result => { setStatus(result.ok ? result.value.saved ? 'D2 다이어그램을 저장했습니다.' : 'D2 저장을 취소했습니다.' : result.error.message); })
-            .catch(() => setStatus('D2 다이어그램을 저장하지 못했습니다.')).finally(() => d2Export.removeAttribute('disabled'));
+            .then(result => { setStatus(result.ok ? result.value.saved ? t('D2 다이어그램을 저장했습니다.') : t('D2 저장을 취소했습니다.') : result.error.message); })
+            .catch(() => setStatus(t('D2 다이어그램을 저장하지 못했습니다.'))).finally(() => d2Export.removeAttribute('disabled'));
         }
         return;
       }
@@ -269,11 +271,11 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
       const webLink = target.closest?.('a[data-web-url]');
       if (webLink) {
         event.preventDefault();
-        void window.metis.openWebLink({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, url: webLink.getAttribute('data-web-url')! }).then(result => { if (!result.ok) setStatus(result.error.message); }).catch(() => setStatus('브라우저를 열지 못했습니다.'));
+        void window.metis.openWebLink({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, url: webLink.getAttribute('data-web-url')! }).then(result => { if (!result.ok) setStatus(result.error.message); }).catch(() => setStatus(t('브라우저를 열지 못했습니다.')));
         return;
       }
       const link = target.closest?.('a[data-attachment-token]');
-      if (link) { event.preventDefault(); void openAttachment(link.getAttribute('data-attachment-token')!).catch(() => setStatus('첨부파일을 열지 못했습니다.')); return; }
+      if (link) { event.preventDefault(); void openAttachment(link.getAttribute('data-attachment-token')!).catch(() => setStatus(t('첨부파일을 열지 못했습니다.'))); return; }
       followPreviewFragment(event, doc);
     });
     showAttachmentErrors(doc);
@@ -290,35 +292,35 @@ export function Preview({ extensions, session, relativePath, text, mode, navigat
   useEffect(() => { const custom = frame.current?.contentDocument?.querySelector<HTMLStyleElement>('style[data-metis-custom]'); if (custom) custom.textContent = customCss; }, [customCss]);
   async function downloadPdf() {
     if (!previewCurrent || !preparedPreview || exportingPdf) return;
-    setExportingPdf(true); setPdfStatus('다이어그램·이미지를 준비하고 있습니다.');
+    setExportingPdf(true); setPdfStatus(t('다이어그램·이미지를 준비하고 있습니다.'));
     try {
       const result = await window.metis.exportPreviewPdf({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath, html: previewPdfHtml(preparedPreview.srcDoc, customCss) });
-      setPdfStatus(result.ok ? result.value.saved ? 'PDF를 저장했습니다.' : 'PDF 저장을 취소했습니다.' : result.error.message);
-    } catch { setPdfStatus('PDF를 저장하지 못했습니다. 미리보기와 이미지 상태를 확인하고 다시 시도하세요.'); }
+      setPdfStatus(result.ok ? result.value.saved ? t('PDF를 저장했습니다.') : t('PDF 저장을 취소했습니다.') : result.error.message);
+    } catch { setPdfStatus(t('PDF를 저장하지 못했습니다. 미리보기와 이미지 상태를 확인하고 다시 시도하세요.')); }
     finally { setExportingPdf(false); }
   }
-  const inspectorContent = <aside className="outline" ref={outline} onScroll={e => { position.outline = e.currentTarget.scrollTop; }}><h2>목차</h2><OperationStatus task="문서 해석" phase={running ? 'running' : current ? 'complete' : 'failed'} message={status} next={!running && !current ? '원문을 확인하고 미리보기 새로 고침을 누르세요. 원문 편집은 계속할 수 있습니다.' : undefined} /><button disabled={!current || running} onClick={alignEditor}>편집 위치와 맞추기</button><p>{appearance.previewAutoAlign ? '편집 커서가 있는 문단·다이어그램으로 자동 이동합니다.' : '자동 맞춤이 꺼져 있습니다. 버튼을 누르면 편집 위치로 이동합니다.'} 설정의 미리보기에서 자동 맞춤을 변경할 수 있습니다.</p><button onClick={() => setRetry(value => value + 1)}>미리보기 새로 고침</button>
-      {analysis?.outline.map((entry, index) => <div key={`${entry.id}-${index}`}><button className="outline-item" style={{ paddingLeft: 8 + Math.min(entry.level, 6) * 8 }} disabled={!current || running} onClick={() => jump(entry)}>{outlineLabels[index]}<small>{entry.relativePath}:{entry.line}</small></button>{entry.relativePath === relativePath && <button disabled={!current || running} onClick={() => navigate(entry)}>원문 위치 열기: {entry.line}</button>}{entry.relativePath !== relativePath && <button disabled={!current || running} onClick={() => navigate(entry)}>포함 원문 열기: {entry.relativePath}</button>}</div>)}
-      {analysis?.outline.length === 0 && <p>절이 없습니다.</p>}
-      {analysis && <section aria-label="관계 탐색"><h3>참조 · 포함</h3>
-        {analysis.relations.length === 0 && <p>해석된 관계가 없습니다.</p>}
-        {analysis.relations.map((r, i) => <div key={i}><p>{r.kind === 'xref' ? '참조' : '포함'} · {r.target} · {{ resolved: '연결됨', missing: '대상 없음', blocked: '차단됨', unchecked: '미확인' }[r.state]}</p>
-          <button onClick={() => go(r)}>출처: {r.relativePath}:{r.line}</button>{r.destination && <button onClick={() => go(r.destination!)}>대상 열기: {r.target}</button>}{r.message && <small>{r.message}</small>}</div>)}
+  const inspectorContent = <aside className="outline" ref={outline} onScroll={e => { position.outline = e.currentTarget.scrollTop; }}><h2>{t('목차')}</h2><OperationStatus task={t('문서 해석')} phase={running ? 'running' : current ? 'complete' : 'failed'} message={status} next={!running && !current ? t('원문을 확인하고 미리보기 새로 고침을 누르세요. 원문 편집은 계속할 수 있습니다.') : undefined} /><button disabled={!current || running} onClick={alignEditor}>{t('편집 위치와 맞추기')}</button><p>{appearance.previewAutoAlign ? t('편집 커서가 있는 문단·다이어그램으로 자동 이동합니다.') : t('자동 맞춤이 꺼져 있습니다. 버튼을 누르면 편집 위치로 이동합니다.')}{t(' 설정의 미리보기에서 자동 맞춤을 변경할 수 있습니다.')}</p><button onClick={() => setRetry(value => value + 1)}>{t('미리보기 새로 고침')}</button>
+      {analysis?.outline.map((entry, index) => <div key={`${entry.id}-${index}`}><button className="outline-item" style={{ paddingLeft: 8 + Math.min(entry.level, 6) * 8 }} disabled={!current || running} onClick={() => jump(entry)}>{outlineLabels[index]}<small>{entry.relativePath}:{entry.line}</small></button>{entry.relativePath === relativePath && <button disabled={!current || running} onClick={() => navigate(entry)}>{t('원문 위치 열기: {line}', { line: entry.line })}</button>}{entry.relativePath !== relativePath && <button disabled={!current || running} onClick={() => navigate(entry)}>{t('포함 원문 열기: {path}', { path: entry.relativePath })}</button>}</div>)}
+      {analysis?.outline.length === 0 && <p>{t('절이 없습니다.')}</p>}
+      {analysis && <section aria-label={t('관계 탐색')}><h3>{t('참조 · 포함')}</h3>
+        {analysis.relations.length === 0 && <p>{t('해석된 관계가 없습니다.')}</p>}
+        {analysis.relations.map((r, i) => <div key={i}><p>{r.kind === 'xref' ? t('참조') : t('포함')} · {r.target} · {{ resolved: t('연결됨'), missing: t('대상 없음'), blocked: t('차단됨'), unchecked: t('미확인') }[r.state]}</p>
+          <button onClick={() => go(r)}>{t('출처: {path}:{line}', { path: r.relativePath, line: r.line })}</button>{r.destination && <button onClick={() => go(r.destination!)}>{t('대상 열기: {target}', { target: r.target })}</button>}{r.message && <small>{r.message}</small>}</div>)}
       </section>}
-      {!!analysis?.anchors.length && <details><summary>앵커 ({analysis.anchors.length})</summary>{analysis.anchors.map((a, i) => <button key={i} onClick={() => go(a)}>{a.id} · {a.relativePath}:{a.line}</button>)}</details>}
-      {analysis && <details><summary>속성 · 조건</summary>
-        <p>현재 상위 문서의 포함 조합 기준 · 참조 출처는 블록 시작 위치입니다.</p>
-        {analysis.attributes.map((a, i) => <p key={`a${i}`}><button onClick={() => go(a)}>{a.name}: {a.value}</button> · {a.applied ? '적용됨' : '미적용'} · {a.relativePath}:{a.line}</p>)}
-        {analysis.attributeUses.map((a, i) => <p key={`u${i}`}><button onClick={() => go(a)}>{`{${a.name}}`}</button> → {a.value ?? '정의 없음'} · {a.relativePath}:{a.line}</p>)}
-        {analysis.conditions.map((c, i) => <p key={`c${i}`}><button onClick={() => go(c)}>{c.expression}</button> · {{ active: '활성', inactive: '비활성', unknown: '상세 판정 미지원' }[c.state]} · {c.reason}</p>)}
-        <p>자동완성: xref:, include::, &lt;&lt;, {'{'} 뒤에서 Ctrl+Space. 후보는 최근 성공한 해석 기준이며, 다른 문서의 앵커는 현재 참조한 문서에서 제공합니다.</p>
+      {!!analysis?.anchors.length && <details><summary>{t('앵커 ({count})', { count: analysis.anchors.length })}</summary>{analysis.anchors.map((a, i) => <button key={i} onClick={() => go(a)}>{a.id} · {a.relativePath}:{a.line}</button>)}</details>}
+      {analysis && <details><summary>{t('속성 · 조건')}</summary>
+        <p>{t('현재 상위 문서의 포함 조합 기준 · 참조 출처는 블록 시작 위치입니다.')}</p>
+        {analysis.attributes.map((a, i) => <p key={`a${i}`}><button onClick={() => go(a)}>{a.name}: {a.value}</button> · {a.applied ? t('적용됨') : t('미적용')} · {a.relativePath}:{a.line}</p>)}
+        {analysis.attributeUses.map((a, i) => <p key={`u${i}`}><button onClick={() => go(a)}>{`{${a.name}}`}</button> → {a.value ?? t('정의 없음')} · {a.relativePath}:{a.line}</p>)}
+        {analysis.conditions.map((c, i) => <p key={`c${i}`}><button onClick={() => go(c)}>{c.expression}</button> · {{ active: t('활성'), inactive: t('비활성'), unknown: t('상세 판정 미지원') }[c.state]} · {c.reason}</p>)}
+        <p>{t('자동완성: xref:, include::, <<, { 뒤에서 Ctrl+Space. 후보는 최근 성공한 해석 기준이며, 다른 문서의 앵커는 현재 참조한 문서에서 제공합니다.')}</p>
       </details>}
-      {!!displayAnalysis?.diagnostics.length && <section aria-label="해석 진단"><h3>진단</h3>{displayAnalysis.diagnostics.map((d, index) => <p key={index}>{d.relativePath}:{d.line} — {d.message}</p>)}</section>}
-      <p>로컬 미디어와 첨부 링크를 지원합니다. YouTube 영상은 확장 관리에서 활성화할 수 있습니다.</p>
+      {!!displayAnalysis?.diagnostics.length && <section aria-label={t('해석 진단')}><h3>{t('진단')}</h3>{displayAnalysis.diagnostics.map((d, index) => <p key={index}>{d.relativePath}:{d.line} — {d.message}</p>)}</section>}
+      <p>{t('로컬 미디어와 첨부 링크를 지원합니다. YouTube 영상은 확장 관리에서 활성화할 수 있습니다.')}</p>
     </aside>;
   return <div className={`analysis analysis-${mode}`}>
     {fullscreen && <DiagramFullscreen diagram={fullscreen} close={closeFullscreen} />}
     {inspectorTarget ? createPortal(inspectorContent, inspectorTarget) : inspector && inspectorContent}
-    <div className="preview-surface" hidden={!previewVisible}><p role="status">{!previewCurrent ? '미리보기 갱신 대기 · 이전 내용일 수 있습니다.' : '현재 편집 기준 · 포함·참조 파일은 해석 시점 저장본'}</p><div className="preview-toolbar"><button disabled={!previewCurrent || exportingPdf} onClick={() => void downloadPdf()}>{exportingPdf ? 'PDF 준비 중…' : 'PDF 다운로드'}</button><span role="status">{pdfStatus}</span></div><span role="status">{failedAttachment && <button onClick={() => { void window.metis.attachments({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath, action: 'open', token: failedAttachment, reveal: true }).then(result => { if (!result.ok) setStatus(result.error.message); else setFailedAttachment(undefined); }).catch(() => setStatus('파일 위치를 열지 못했습니다.')); }}>파일 위치 열기</button>}</span>{previewVisible && preparedPreview && <iframe key={preparedPreview.id} ref={frame} onLoad={loaded} title="AsciiDoc 미리보기" sandbox={srcDoc.includes('frame-src https://www.youtube-nocookie.com') ? "allow-same-origin allow-scripts allow-presentation" : "allow-same-origin"} allow="fullscreen" srcDoc={srcDoc} />}</div>
+    <div className="preview-surface" hidden={!previewVisible}><p role="status">{!previewCurrent ? t('미리보기 갱신 대기 · 이전 내용일 수 있습니다.') : t('현재 편집 기준 · 포함·참조 파일은 해석 시점 저장본')}</p><div className="preview-toolbar"><button disabled={!previewCurrent || exportingPdf} onClick={() => void downloadPdf()}>{exportingPdf ? t('PDF 준비 중…') : t('PDF 다운로드')}</button><span role="status">{pdfStatus}</span></div><span role="status">{failedAttachment && <button onClick={() => { void window.metis.attachments({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath, action: 'open', token: failedAttachment, reveal: true }).then(result => { if (!result.ok) setStatus(result.error.message); else setFailedAttachment(undefined); }).catch(() => setStatus(t('파일 위치를 열지 못했습니다.'))); }}>{t('파일 위치 열기')}</button>}</span>{previewVisible && preparedPreview && <iframe key={preparedPreview.id} ref={frame} onLoad={loaded} title={t('AsciiDoc 미리보기')} sandbox={srcDoc.includes('frame-src https://www.youtube-nocookie.com') ? "allow-same-origin allow-scripts allow-presentation" : "allow-same-origin"} allow="fullscreen" srcDoc={srcDoc} />}</div>
   </div>;
 }

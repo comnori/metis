@@ -1,4 +1,5 @@
 import type { PreviewAsset } from '@metis/contracts';
+import { t } from '../i18n';
 import { safeSvg } from './preview-svg';
 import { safeD2Svg } from './d2-svg';
 import { d2BoardLabel } from './d2-preview';
@@ -24,10 +25,10 @@ export function mountPreviewAssets(doc: DocumentFragment, assets: ReadonlyMap<st
         if (board.ascii !== undefined) { const pre = doc.ownerDocument.createElement('pre'); pre.textContent = board.ascii; output.append(pre); }
         const toolbar = doc.ownerDocument.createElement('div'); toolbar.className = 'metis-d2-tools';
         const toggle = doc.ownerDocument.createElement('button'); toggle.type = 'button'; toggle.className = 'metis-d2-download';
-        toggle.dataset.d2MenuToggle = ''; toggle.setAttribute('aria-label', '다이어그램 다운로드'); toggle.title = '다이어그램 다운로드';
+        toggle.dataset.d2MenuToggle = ''; toggle.setAttribute('aria-label', t('다이어그램 다운로드')); toggle.title = t('다이어그램 다운로드');
         toggle.setAttribute('aria-haspopup', 'menu'); toggle.setAttribute('aria-expanded', 'false');
         const menu = doc.ownerDocument.createElement('div'); menu.className = 'metis-d2-menu'; menu.dataset.d2Menu = ''; menu.id = `metis-d2-download-${menuIndex++}`;
-        menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', '다운로드 형식'); menu.hidden = true;
+        menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', t('다운로드 형식')); menu.hidden = true;
         toggle.setAttribute('aria-controls', menu.id);
         toggle.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5"/></svg>';
         toolbar.append(toggle, menu);
@@ -35,7 +36,7 @@ export function mountPreviewAssets(doc: DocumentFragment, assets: ReadonlyMap<st
           const button = doc.ownerDocument.createElement('button'); button.type = 'button'; button.textContent = format.toUpperCase();
           button.setAttribute('role', 'menuitem'); button.tabIndex = -1;
           const hint = doc.ownerDocument.createElement('span'); hint.setAttribute('aria-hidden', 'true');
-          hint.textContent = ({ svg: '벡터 이미지', png: '이미지', pdf: '문서', gif: '보드 애니메이션', txt: '텍스트' } as Record<string, string>)[format]; button.append(hint);
+          hint.textContent = t(({ svg: '벡터 이미지', png: '이미지', pdf: '문서', gif: '보드 애니메이션', txt: '텍스트' } as Record<string, string>)[format]); button.append(hint);
           button.dataset.d2Export = format; button.dataset.d2Asset = slot.dataset.previewAsset; button.dataset.d2Index = String(index); menu.append(button);
         }
         canvas.append(toolbar, output); section.append(canvas); slot.append(section);
@@ -47,7 +48,7 @@ export function mountPreviewAssets(doc: DocumentFragment, assets: ReadonlyMap<st
       for (const name of ['start', 'end'] as const) {
         const value = asset[name]; if (Number.isSafeInteger(value) && value! >= 0 && value! <= 86400) url.searchParams.set(name, String(value));
       }
-      const frame = doc.ownerDocument.createElement('iframe'); frame.src = url.href; frame.title = `YouTube 영상: ${asset.videoId}`;
+      const frame = doc.ownerDocument.createElement('iframe'); frame.src = url.href; frame.title = t('YouTube 영상: {videoId}', { videoId: asset.videoId });
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
       frame.setAttribute('allow', 'encrypted-media; fullscreen; picture-in-picture'); frame.setAttribute('allowfullscreen', '');
       frame.referrerPolicy = 'strict-origin-when-cross-origin'; frame.loading = 'lazy';

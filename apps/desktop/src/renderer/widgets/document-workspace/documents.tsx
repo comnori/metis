@@ -15,6 +15,7 @@ import { validFolderName } from '@metis/contracts';
 import { Conflict } from './conflict';
 import { executeCommand, type Command } from '@metis/contracts';
 import type { WorkspaceAppearanceV1 } from '../../shared/model/appearance';
+import { t, useI18n } from '../../shared/i18n';
 const normalized = (text: string) => text.replace(/\r\n|\r/g, '\n');
 interface Tab { attachmentPoints?: Set<{ position: number }>; previewPosition?: PreviewPosition; baseline: DocumentSnapshot; text: string; view?: EditorView; jumpLine?: number; analysis?: Analysis; analysisText?: string; external?: { message: string; disk?: DocumentSnapshot; missing?: boolean } }
 const dirty = (tab: Tab) => tab.text !== normalized(tab.baseline.text) || !!tab.external?.missing;
@@ -72,9 +73,9 @@ function asciidocHoverTooltip(tab: Tab) {
             const dom = document.createElement('div');
             dom.className = 'cm-tooltip-asciidoc';
             if (attr) {
-              dom.innerHTML = `<div class="tooltip-title">속성 <code>{${attrName}}</code></div><div class="tooltip-body">${attr.value}</div><div class="tooltip-meta">${attr.relativePath}:${attr.line}</div>`;
+              dom.innerHTML = `<div class="tooltip-title">${t('속성 ')}<code>{${attrName}}</code></div><div class="tooltip-body">${attr.value}</div><div class="tooltip-meta">${attr.relativePath}:${attr.line}</div>`;
             } else {
-              dom.innerHTML = `<div class="tooltip-title">속성 <code>{${attrName}}</code></div><div class="tooltip-meta">정의되지 않았거나 미적용 속성</div>`;
+              dom.innerHTML = `<div class="tooltip-title">${t('속성 ')}<code>{${attrName}}</code></div><div class="tooltip-meta">${t('정의되지 않았거나 미적용 속성')}</div>`;
             }
             return { dom };
           }
@@ -92,7 +93,7 @@ function asciidocHoverTooltip(tab: Tab) {
           const dom = document.createElement('div');
           dom.className = 'cm-tooltip-asciidoc';
           const targetStr = link.path ? (link.anchor ? `${link.path}#${link.anchor}` : link.path) : `#${link.anchor}`;
-          dom.innerHTML = `<div class="tooltip-title">링크 대상: <code>${targetStr}</code></div><div class="tooltip-meta">Ctrl+클릭하여 바로 이동</div>`;
+          dom.innerHTML = `<div class="tooltip-title">${t('링크 대상: ')}<code>${targetStr}</code></div><div class="tooltip-meta">${t('Ctrl+클릭하여 바로 이동')}</div>`;
           return { dom };
         }
       };
@@ -111,6 +112,7 @@ function resolveDocPath(fromDoc: string, targetPath: string): string {
   return parts.join('/');
 }
 function Editor({ tab, changed, save, attach, onSource, onJump, onStats }: { tab: Tab; changed(): void; save(): void; attach(files?: File[], paste?: boolean, position?: number): void; onSource?(entry: OutlineEntry): void; onJump?(line: number): void; onStats?(stats: { line: number; col: number; words: number; chars: number }): void }) {
+  const { t } = useI18n();
   const attachCurrent = useRef(attach); attachCurrent.current = attach;
   const saveCurrent = useRef(save); saveCurrent.current = save;
   const onSourceCurrent = useRef(onSource); onSourceCurrent.current = onSource;
@@ -129,7 +131,7 @@ function Editor({ tab, changed, save, attach, onSource, onJump, onStats }: { tab
       asciidocHoverTooltip(tab),
       keymap.of([{ key: 'Mod-s', run: () => { saveCurrent.current(); return true; } }, ...defaultKeymap, ...historyKeymap, ...foldKeymap]),
       access.current.of([EditorState.readOnly.of(readonly), EditorView.editable.of(!readonly)]), EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': '문서 편집기' }),
+      EditorView.contentAttributes.of({ 'aria-label': t('문서 편집기') }),
       EditorView.domEventHandlers({
         dragover(event) { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); return true; } },
         drop(event, view) {
@@ -185,6 +187,7 @@ function Editor({ tab, changed, save, attach, onSource, onJump, onStats }: { tab
 }
 
 export const Documents = forwardRef<DocumentsHandle, { extensions: import('@metis/contracts').ExtensionRuntime; session?: Session; visible?: boolean; inspectorTarget?: HTMLElement | null; appearance: WorkspaceAppearanceV1; stylesheetVersion: number; favorites: string[]; onToggleFavorite(path: string): void; onSource(entry: OutlineEntry): void; onActive(document?: DocumentSnapshot): void; onStats?(stats: { line: number; col: number; words: number; chars: number } | undefined): void; onAnalysis(path: string, analysis: Analysis): void; onTabsChanged(tabs: DocumentTabSnapshot[], active: string): void; onError(message: string): void; onStatus(message: string): void; onBusy(value: boolean): void; onCommandsChanged(): void }>(function Documents(props, ref) {
+  const { t } = useI18n();
   const tabs = useRef(new Map<string, Tab>());
   const [active, setActive] = useState('');
   const activeRef = useRef('');
@@ -205,8 +208,8 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
       draftTimers.current.delete(path);
       if (!session || current.current.session !== session || tabs.current.get(path) !== tab || !dirty(tab)) return;
       const write = window.metis.writeDraft({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath: path, revision: tab.baseline.revision, text: tab.text })
-        .then(result => { if (!result.ok) current.current.onError(`임시 초안을 보존하지 못했습니다: ${result.error.message}`); })
-        .catch(() => current.current.onError('임시 초안을 보존하지 못했습니다.'))
+        .then(result => { if (!result.ok) current.current.onError(t('임시 초안을 보존하지 못했습니다: {message}', { message: result.error.message })); })
+        .catch(() => current.current.onError(t('임시 초안을 보존하지 못했습니다.')))
         .finally(() => { if (draftWrites.current.get(path) === write) draftWrites.current.delete(path); });
       draftWrites.current.set(path, write);
     }, 250));
@@ -246,7 +249,7 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
     const from = direction === 'back' ? back : forward, to = direction === 'back' ? forward : back;
     let point = from.current.pop();
     while (point && !tabs.current.has(point.path)) point = from.current.pop();
-    if (!point) { props.onStatus('돌아갈 열린 문서가 없습니다. 닫힌 탭의 이력은 건너뜁니다.'); changed(); return; }
+    if (!point) { props.onStatus(t('돌아갈 열린 문서가 없습니다. 닫힌 탭의 이력은 건너뜁니다.')); changed(); return; }
     const present = location(); if (present) to.current = [...to.current, present].slice(-100);
     const tab = tabs.current.get(point.path)!;
     select(point.path); setMode(point.mode); props.onActive(tab.baseline);
@@ -254,8 +257,8 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
       tab.view.dispatch({ selection: EditorSelection.fromJSON(point.selection) });
       const view = tab.view, target = point;
       requestAnimationFrame(() => { if (view.dom.isConnected && !view.dom.closest('[hidden]')) { view.scrollDOM.scrollTo(target.left, target.top); view.focus(); } });
-      props.onStatus('열린 편집 문서의 이전 위치로 돌아왔습니다. 디스크 상태는 별도로 확인합니다.');
-    } else props.onStatus('이력 이후 편집 내용이 바뀌어 이전 위치로 이동하지 않았습니다. 현재 편집을 유지합니다.');
+      props.onStatus(t('열린 편집 문서의 이전 위치로 돌아왔습니다. 디스크 상태는 별도로 확인합니다.'));
+    } else props.onStatus(t('이력 이후 편집 내용이 바뀌어 이전 위치로 이동하지 않았습니다. 현재 편집을 유지합니다.'));
     changed(); void inspect(tab);
   }
   async function inspect(tab: Tab) {
@@ -264,13 +267,13 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
     try {
       const result = await window.metis.readDocument({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath: baseline.relativePath });
       if (saving.current || tab.baseline !== baseline || tabs.current.get(baseline.relativePath) !== tab || current.current.session !== session) return;
-      if (!result.ok) tab.external = { missing: result.error.code === 'NOT_FOUND' || tab.external?.missing, message: result.error.code === 'NOT_FOUND' ? '디스크에서 파일이 삭제되거나 이동되었습니다. 편집 내용은 유지됩니다.' : result.error.message };
+      if (!result.ok) tab.external = { missing: result.error.code === 'NOT_FOUND' || tab.external?.missing, message: result.error.code === 'NOT_FOUND' ? t('디스크에서 파일이 삭제되거나 이동되었습니다. 편집 내용은 유지됩니다.') : result.error.message };
       else if (result.value.revision !== baseline.revision) {
-        if (dirty(tab)) tab.external = { message: '외부 변경과 편집 내용이 충돌합니다.', disk: result.value };
-        else { tabs.current.set(baseline.relativePath, { baseline: result.value, text: normalized(result.value.text) }); current.current.onStatus(`${baseline.relativePath}: 외부 변경을 반영했습니다.`); }
+        if (dirty(tab)) tab.external = { message: t('외부 변경과 편집 내용이 충돌합니다.'), disk: result.value };
+        else { tabs.current.set(baseline.relativePath, { baseline: result.value, text: normalized(result.value.text) }); current.current.onStatus(t('{path}: 외부 변경을 반영했습니다.', { path: baseline.relativePath })); }
       } else { tab.external = undefined; tab.baseline = { ...baseline, readOnly: result.value.readOnly }; }
       changed();
-    } catch { if (tabs.current.get(baseline.relativePath) === tab) { tab.external = { message: '외부 변경을 확인하지 못했습니다. 다시 확인해 주세요.' }; changed(); } }
+    } catch { if (tabs.current.get(baseline.relativePath) === tab) { tab.external = { message: t('외부 변경을 확인하지 못했습니다. 다시 확인해 주세요.') }; changed(); } }
   }
   useEffect(() => {
     let alive = true, running = false;
@@ -284,19 +287,19 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
     if (!result.ok) throw new Error(result.error.message);
   }
   async function resolve(text: string, useDisk: boolean): Promise<string | undefined> {
-    if (!review || saving.current || !props.session) return '현재 해결 작업을 시작할 수 없습니다.';
+    if (!review || saving.current || !props.session) return t('현재 해결 작업을 시작할 수 없습니다.');
     const { tab, disk } = review; saving.current = true; props.onBusy(true);
     try {
       await preserve(tab);
       const scope = { requestId: crypto.randomUUID(), workspaceId: props.session.workspaceId, workspaceEpoch: props.session.workspaceEpoch, relativePath: disk.relativePath };
       const result = useDisk ? await window.metis.readDocument(scope) : await window.metis.saveDocument({ ...scope, revision: disk.revision, text: normalized(text) });
       if (!result.ok) return result.error.message;
-      if (useDisk && result.value.revision !== disk.revision) return '디스크가 다시 변경되었습니다. 취소 후 새 비교를 열어 주세요.';
+      if (useDisk && result.value.revision !== disk.revision) return t('디스크가 다시 변경되었습니다. 취소 후 새 비교를 열어 주세요.');
       const next = useDisk ? normalized(result.value.text) : normalized(text);
       tab.baseline = result.value; tab.external = undefined;
       if (tab.view) tab.view.dispatch({ changes: { from: 0, to: tab.view.state.doc.length, insert: next } });
-      tab.text = next; props.onError(''); props.onStatus('편집 사본을 보존하고 충돌을 해결했습니다.'); changed();
-    } catch (error) { return error instanceof Error ? error.message : '충돌 해결에 실패했습니다.'; }
+      tab.text = next; props.onError(''); props.onStatus(t('편집 사본을 보존하고 충돌을 해결했습니다.')); changed();
+    } catch (error) { return error instanceof Error ? error.message : t('충돌 해결에 실패했습니다.'); }
     finally { saving.current = false; props.onBusy(false); }
   }
   async function keepOrCopy(tab: Tab, copy: boolean) {
@@ -306,9 +309,9 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
       if (copy) {
         const result = await window.metis.copyDocument({ requestId: crypto.randomUUID(), workspaceId: props.session.workspaceId, workspaceEpoch: props.session.workspaceEpoch, relativePath: '', name: copyName, text: tab.text });
         if (!result.ok) throw new Error(result.error.message);
-        props.onStatus(`${result.value.relativePath}에 사본을 저장했습니다. 기존 탭은 유지됩니다.`);
-      } else { await preserve(tab); props.onStatus('편집 내용을 복구 사본으로 보존했습니다.'); }
-    } catch (error) { props.onError(error instanceof Error ? error.message : '사본 저장 실패'); }
+        props.onStatus(t('{path}에 사본을 저장했습니다. 기존 탭은 유지됩니다.', { path: result.value.relativePath }));
+      } else { await preserve(tab); props.onStatus(t('편집 내용을 복구 사본으로 보존했습니다.')); }
+    } catch (error) { props.onError(error instanceof Error ? error.message : t('사본 저장 실패')); }
     finally { saving.current = false; props.onBusy(false); changed(); }
   }
   useEffect(() => {
@@ -320,7 +323,7 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
     if (saving.current) return false;
     if (![...tabs.current.values()].some(dirty)) return true;
     try { const result = await window.metis.confirmDiscard({ requestId: crypto.randomUUID() }); return result.ok && result.value; }
-    catch { props.onError('닫기 확인을 완료하지 못했습니다. 편집 내용은 유지됩니다.'); return false; }
+    catch { props.onError(t('닫기 확인을 완료하지 못했습니다. 편집 내용은 유지됩니다.')); return false; }
   }
   useImperativeHandle(ref, () => ({ commands: documentCommands,
     extensionModel() { const tab = tabs.current.get(active); if (!tab?.analysis || tab.analysisText !== tab.text) return; return { path: active, outline: tab.analysis.outline, references: tab.analysis.relations.length, diagnostics: tab.analysis.diagnostics.length }; },
@@ -328,9 +331,9 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
     revision(path) { const tab = tabs.current.get(path); return tab?.external?.missing ? "missing" : tab?.external?.disk?.revision ?? tab?.baseline.revision; },
     async restoreDraft(disk, text, expectedDraft) {
       const session = current.current.session, existing = tabs.current.get(disk.relativePath);
-      if (!session || saving.current) return '편집 작업이 진행 중입니다.';
-      if (existing?.text !== expectedDraft) return '검토 이후 편집 내용이 바뀌었습니다. 다시 비교하세요.';
-      if (disk.readOnly || disk.eol === 'mixed') return '읽기 전용 또는 혼합 줄바꿈 문서는 초안을 적용할 수 없습니다.';
+      if (!session || saving.current) return t('편집 작업이 진행 중입니다.');
+      if (existing?.text !== expectedDraft) return t('검토 이후 편집 내용이 바뀌었습니다. 다시 비교하세요.');
+      if (disk.readOnly || disk.eol === 'mixed') return t('읽기 전용 또는 혼합 줄바꿈 문서는 초안을 적용할 수 없습니다.');
       saving.current = true; current.current.onBusy(true);
       try {
         const scope = { requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath: disk.relativePath };
@@ -338,16 +341,16 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
         if (!retained.ok) return retained.error.message;
         const latest = await window.metis.readDocument({ ...scope, requestId: crypto.randomUUID() });
         if (!latest.ok) return latest.error.message;
-        if (latest.value.revision !== disk.revision || current.current.session !== session || tabs.current.get(disk.relativePath)?.text !== expectedDraft) return '검토 이후 원본 또는 편집이 바뀌었습니다. 다시 비교하세요.';
-        if (latest.value.readOnly || latest.value.eol === 'mixed') return '문서를 변경할 수 없습니다.';
+        if (latest.value.revision !== disk.revision || current.current.session !== session || tabs.current.get(disk.relativePath)?.text !== expectedDraft) return t('검토 이후 원본 또는 편집이 바뀌었습니다. 다시 비교하세요.');
+        if (latest.value.readOnly || latest.value.eol === 'mixed') return t('문서를 변경할 수 없습니다.');
         const next = normalized(text);
         if (existing) {
           existing.baseline = latest.value; existing.external = undefined;
           existing.view?.dispatch({ changes: { from: 0, to: existing.view.state.doc.length, insert: next } }); existing.text = next;
         } else tabs.current.set(disk.relativePath, { baseline: latest.value, text: next });
         select(disk.relativePath); setMode('source'); current.current.onActive(latest.value); changed();
-        current.current.onStatus('기존 내용을 복구 사본으로 보존하고 검토한 내용을 편집 초안에 반영했습니다. 저장은 별도로 실행하세요.');
-      } catch { return '초안을 적용하지 못했습니다. 기존 편집과 복구 사본을 확인하세요.'; }
+        current.current.onStatus(t('기존 내용을 복구 사본으로 보존하고 검토한 내용을 편집 초안에 반영했습니다. 저장은 별도로 실행하세요.'));
+      } catch { return t('초안을 적용하지 못했습니다. 기존 편집과 복구 사본을 확인하세요.'); }
       finally { saving.current = false; current.current.onBusy(false); }
     },
     fileChanged(source, destination, affected) {
@@ -372,11 +375,11 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
           if (!result.ok || !result.value || current.current.session !== session || tabs.current.get(document.relativePath) !== tab || tab.text !== normalized(document.text)) return;
           const draft = result.value;
           if (draft.text === normalized(document.text)) { void deleteDraft(document.relativePath, session); return; }
-          if (draft.revision !== document.revision) { tab.baseline = { ...document, revision: draft.revision }; tab.external = { message: '앱을 종료한 뒤 디스크가 변경되었습니다. 복원한 임시 초안과 충돌합니다.', disk: document }; }
+          if (draft.revision !== document.revision) { tab.baseline = { ...document, revision: draft.revision }; tab.external = { message: t('앱을 종료한 뒤 디스크가 변경되었습니다. 복원한 임시 초안과 충돌합니다.'), disk: document }; }
           tab.text = draft.text;
           tab.view?.dispatch({ changes: { from: 0, to: tab.view.state.doc.length, insert: draft.text } });
-          current.current.onStatus(`${document.relativePath}: 저장하지 않은 임시 초안을 복원했습니다.`); changed();
-        }).catch(() => current.current.onError('임시 초안을 확인하지 못했습니다.'));
+          current.current.onStatus(t('{path}: 저장하지 않은 임시 초안을 복원했습니다.', { path: document.relativePath })); changed();
+        }).catch(() => current.current.onError(t('임시 초안을 확인하지 못했습니다.')));
       }
       if (line) { jump(tabs.current.get(document.relativePath)!, line); setMode('split'); }
       select(document.relativePath); props.onActive(existing?.baseline ?? document); changed();
@@ -403,21 +406,21 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
   async function save(path: string) {
     const tab = tabs.current.get(path), session = current.current.session;
     if (!tab || !session || saving.current || !dirty(tab)) return;
-    saving.current = true; current.current.onBusy(true); current.current.onError(''); current.current.onStatus('문서 저장 중 · 시작한 저장은 취소할 수 없습니다.'); changed();
+    saving.current = true; current.current.onBusy(true); current.current.onError(''); current.current.onStatus(t('문서 저장 중 · 시작한 저장은 취소할 수 없습니다.')); changed();
     const text = tab.text;
     try {
       const result = await window.metis.saveDocument({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch,
         relativePath: path, revision: tab.baseline.revision, text });
-      if (result.ok) { tab.baseline = result.value; tab.external = undefined; await deleteDraft(path, session); current.current.onStatus('저장했습니다.'); }
-      else { current.current.onError(result.error.message); current.current.onStatus('저장하지 못했습니다. 편집 내용은 유지됩니다.'); }
-    } catch { current.current.onError('저장 응답을 받지 못했습니다. 편집 내용과 복구 사본을 확인해 주세요.'); }
+      if (result.ok) { tab.baseline = result.value; tab.external = undefined; await deleteDraft(path, session); current.current.onStatus(t('저장했습니다.')); }
+      else { current.current.onError(result.error.message); current.current.onStatus(t('저장하지 못했습니다. 편집 내용은 유지됩니다.')); }
+    } catch { current.current.onError(t('저장 응답을 받지 못했습니다. 편집 내용과 복구 사본을 확인해 주세요.')); }
     finally { saving.current = false; current.current.onBusy(false); changed(); void inspect(tab); }
   }
   async function close(path: string) {
     const tab = tabs.current.get(path); if (!tab || saving.current) return;
     if (dirty(tab)) {
       try { const result = await window.metis.confirmDiscard({ requestId: crypto.randomUUID() }); if (!result.ok || !result.value) return; }
-      catch { props.onError('닫기 확인을 완료하지 못했습니다.'); return; }
+      catch { props.onError(t('닫기 확인을 완료하지 못했습니다.')); return; }
     }
     tabs.current.delete(path);
     await deleteDraft(path);
@@ -437,8 +440,8 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
       if (current.current.session !== session || tabs.current.get(tab.baseline.relativePath) !== tab) return;
       saving.current = true; current.current.onBusy(true);
       const result = await window.metis.openExternal({ requestId: crypto.randomUUID(), workspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, relativePath: tab.baseline.relativePath });
-      if (result.ok) { current.current.onError(''); current.current.onStatus('외부 편집기에 저장본 열기를 요청했습니다. 미저장 편집은 Metis에 유지됩니다.'); } else current.current.onError(result.error.message);
-    } catch { current.current.onError('외부 편집기 요청을 완료하지 못했습니다.'); }
+      if (result.ok) { current.current.onError(''); current.current.onStatus(t('외부 편집기에 저장본 열기를 요청했습니다. 미저장 편집은 Metis에 유지됩니다.')); } else current.current.onError(result.error.message);
+    } catch { current.current.onError(t('외부 편집기 요청을 완료하지 못했습니다.')); }
     finally { saving.current = false; current.current.onBusy(false); changed(); }
   }
   async function insertAttachments(tab: Tab, files?: File[], paste = false, position?: number) {
@@ -453,50 +456,50 @@ export const Documents = forwardRef<DocumentsHandle, { extensions: import('@meti
       const result = await window.metis.attachments({ ...scope, action: 'import', ...(sources ? { sources } : {}) });
       if (!result.ok) throw new Error(result.error.message);
       if (current.current.session?.workspaceId !== session.workspaceId || tabs.current.get(originalPath) !== tab || tab.baseline.relativePath !== originalPath) {
-        current.current.onStatus('문서가 닫히거나 변경되어 삽입하지 않았습니다. 보존된 첨부: ' + result.value.files.map(f => f.relativePath).join(', ')); return;
+        current.current.onStatus(t('문서가 닫히거나 변경되어 삽입하지 않았습니다. 보존된 첨부: {files}', { files: result.value.files.map(f => f.relativePath).join(', ') })); return;
       }
       if (!result.value.files.length) { if (result.value.errors.length) current.current.onError(result.value.errors.join(' · ')); return; }
       const prefix = tab.text.slice(0, point.position);
       const latestAnalysis = await window.metis.analyzeDocument({ ...scope, text: prefix });
-      if (!latestAnalysis.ok) throw new Error('첨부는 보존했지만 삽입 위치의 속성을 확인하지 못했습니다: ' + result.value.files.map(f => f.relativePath).join(', '));
+      if (!latestAnalysis.ok) throw new Error(t('첨부는 보존했지만 삽입 위치의 속성을 확인하지 못했습니다: {files}', { files: result.value.files.map(f => f.relativePath).join(', ') }));
       if (current.current.session?.workspaceId !== session.workspaceId || tabs.current.get(originalPath) !== tab || tab.baseline.relativePath !== originalPath) {
-        current.current.onStatus('문서가 변경되어 삽입하지 않았습니다. 보존된 첨부: ' + result.value.files.map(f => f.relativePath).join(', ')); return;
+        current.current.onStatus(t('문서가 변경되어 삽입하지 않았습니다. 보존된 첨부: {files}', { files: result.value.files.map(f => f.relativePath).join(', ') })); return;
       }
-      if (tab.text.slice(0, point.position) !== prefix) throw new Error('삽입 위치 앞의 문서가 변경되었습니다. 첨부는 보존했습니다: ' + result.value.files.map(f => f.relativePath).join(', '));
+      if (tab.text.slice(0, point.position) !== prefix) throw new Error(t('삽입 위치 앞의 문서가 변경되었습니다. 첨부는 보존했습니다: {files}', { files: result.value.files.map(f => f.relativePath).join(', ') }));
       const lines: string[] = [], errors = [...result.value.errors];
       for (const file of result.value.files) { try { lines.push(attachmentMacro(originalPath, file, latestAnalysis.value.imagesDirectory)); } catch (e) { errors.push(String(e) + ': ' + file.relativePath); } }
       if (lines.length && tab.view) {
         const insert = '\n\n' + lines.join('\n\n') + '\n';
         tab.view.dispatch({ changes: { from: point.position, insert }, selection: { anchor: point.position + insert.length }, userEvent: 'input.attachments', annotations: isolateHistory.of('full') });
-        current.current.onStatus(lines.length + '개 첨부를 삽입했습니다. 문서 저장은 별도로 실행하세요.');
+        current.current.onStatus(t('{count}개 첨부를 삽입했습니다. 문서 저장은 별도로 실행하세요.', { count: lines.length }));
       }
       if (errors.length) current.current.onError(errors.join(' · '));
-    } catch (e) { current.current.onError(e instanceof Error ? e.message : '첨부 삽입 실패'); }
+    } catch (e) { current.current.onError(e instanceof Error ? e.message : t('첨부 삽입 실패')); }
     finally { tab.attachmentPoints?.delete(point); }
   }
   function documentCommands(): Command[] {
     const tab = tabs.current.get(active);
-    const reason = () => saving.current ? '저장·보존 작업이 진행 중입니다.' : !tab ? '먼저 문서를 여세요.' : undefined;
+    const reason = () => saving.current ? t('저장·보존 작업이 진행 중입니다.') : !tab ? t('먼저 문서를 여세요.') : undefined;
     return [
-      { id: 'document.attachment', label: '첨부파일 삽입', reason: () => reason() ?? (tab!.baseline.readOnly || tab!.baseline.eol === 'mixed' ? '읽기 전용 문서입니다.' : undefined), run: () => insertAttachments(tab!) },
-      { id: 'navigation.back', label: '탐색 뒤로', reason: () => reason() ?? (!back.current.some(point => tabs.current.has(point.path)) ? '돌아갈 열린 문서가 없습니다.' : undefined), run: () => travel('back') },
-      { id: 'navigation.forward', label: '탐색 앞으로', reason: () => reason() ?? (!forward.current.some(point => tabs.current.has(point.path)) ? '이동할 열린 문서가 없습니다.' : undefined), run: () => travel('forward') },
-      { id: 'document.external', label: '외부 편집기로 열기', reason, run: openExternal },
-      { id: 'document.save', label: '문서 저장', shortcut: 'Ctrl/Cmd+S', reason: () => reason() ?? (tab!.baseline.readOnly || tab!.baseline.eol === 'mixed' ? '읽기 전용 또는 혼합 줄바꿈 문서입니다.' : tab!.external?.missing ? '디스크에 문서가 없습니다. 사본 저장을 사용하세요.' : !dirty(tab!) ? '저장하지 않은 변경이 없습니다.' : undefined), run: () => save(active) },
-      { id: 'document.preserve', label: '편집 보존', reason, run: () => keepOrCopy(tab!, false) },
-      { id: 'document.inspect', label: '외부 변경 확인', reason, run: () => inspect(tab!) },
-      ...(['source', 'split', 'preview'] as const).map(mode => ({ id: `document.${mode}`, label: { source: '원문 보기', split: '분할 보기', preview: '미리보기' }[mode], reason, run: () => setMode(mode) }))
+      { id: 'document.attachment', label: t('첨부파일 삽입'), reason: () => reason() ?? (tab!.baseline.readOnly || tab!.baseline.eol === 'mixed' ? t('읽기 전용 문서입니다.') : undefined), run: () => insertAttachments(tab!) },
+      { id: 'navigation.back', label: t('탐색 뒤로'), reason: () => reason() ?? (!back.current.some(point => tabs.current.has(point.path)) ? t('돌아갈 열린 문서가 없습니다.') : undefined), run: () => travel('back') },
+      { id: 'navigation.forward', label: t('탐색 앞으로'), reason: () => reason() ?? (!forward.current.some(point => tabs.current.has(point.path)) ? t('이동할 열린 문서가 없습니다.') : undefined), run: () => travel('forward') },
+      { id: 'document.external', label: t('외부 편집기로 열기'), reason, run: openExternal },
+      { id: 'document.save', label: t('문서 저장'), shortcut: 'Ctrl/Cmd+S', reason: () => reason() ?? (tab!.baseline.readOnly || tab!.baseline.eol === 'mixed' ? t('읽기 전용 또는 혼합 줄바꿈 문서입니다.') : tab!.external?.missing ? t('디스크에 문서가 없습니다. 사본 저장을 사용하세요.') : !dirty(tab!) ? t('저장하지 않은 변경이 없습니다.') : undefined), run: () => save(active) },
+      { id: 'document.preserve', label: t('편집 보존'), reason, run: () => keepOrCopy(tab!, false) },
+      { id: 'document.inspect', label: t('외부 변경 확인'), reason, run: () => inspect(tab!) },
+      ...(['source', 'split', 'preview'] as const).map(mode => ({ id: `document.${mode}`, label: { source: t('원문 보기'), split: t('분할 보기'), preview: t('미리보기') }[mode], reason, run: () => setMode(mode) }))
     ];
   }
   async function runDocumentCommand(id: string) { const error = await executeCommand(documentCommands(), id); if (error) current.current.onStatus(error); }
   const selected = tabs.current.get(active), analyzedText = selected?.text;
   return <section className="documents" hidden={!selected}>
-    {selected && <div className="document-title"><div className="document-heading"><div className="document-name"><button className={`document-star ${props.favorites.includes(active) ? 'starred' : ''}`} aria-label={`${active} ${props.favorites.includes(active) ? '즐겨찾기 제거' : '즐겨찾기 추가'}`} aria-pressed={props.favorites.includes(active)} onClick={() => props.onToggleFavorite(active)}>{props.favorites.includes(active) ? '★' : '☆'}</button><h1>{active}</h1></div><span className={dirty(selected) ? 'document-state dirty' : 'document-state'}>{selected.baseline.readOnly || selected.baseline.eol === 'mixed' ? '읽기 전용' : dirty(selected) ? '저장하지 않은 변경' : '저장됨'} · UTF-8{selected.baseline.bom ? ' BOM' : ''} · {selected.baseline.eol.toUpperCase()}</span></div>
-      <div className="document-toolbar"><div className="action-group edit-actions"><button disabled={!!documentCommands().find(command => command.id === 'document.attachment')?.reason()} onClick={() => runDocumentCommand('document.attachment')}>첨부파일 삽입</button><button className="save-action" disabled={!!documentCommands().find(command => command.id === 'document.save')?.reason()} onClick={() => runDocumentCommand('document.save')}>저장</button>
-        <button className="compact-action" title="실행 취소" aria-label="실행 취소" onClick={() => selected.view && undo(selected.view)}>↶</button><button className="compact-action" title="다시 실행" aria-label="다시 실행" onClick={() => selected.view && redo(selected.view)}>↷</button></div>
-        <details className="document-more"><summary aria-label="문서 도구" title="문서 도구">⋯</summary><div><button disabled={saving.current} onClick={() => runDocumentCommand('document.external')}>외부 편집기로 열기</button><button disabled={saving.current} onClick={() => runDocumentCommand('document.inspect')}>외부 변경 확인</button><button disabled={saving.current} onClick={() => runDocumentCommand('document.preserve')}>편집 보존</button></div></details>
-        <div className="view-switcher" aria-label="문서 보기"><button aria-pressed={mode === 'source'} onClick={() => runDocumentCommand('document.source')}>원문</button><button aria-pressed={mode === 'split'} onClick={() => runDocumentCommand('document.split')}>분할</button><button aria-pressed={mode === 'preview'} onClick={() => runDocumentCommand('document.preview')}>미리보기</button></div></div></div>}
-    {selected?.external && <div className="external-change" role="status">{selected.external.message}<div className="tools">{selected.external.disk && <button disabled={saving.current} onClick={() => setReview({ tab: selected, disk: selected.external!.disk! })}>변경 비교</button>}<button disabled={saving.current} onClick={() => runDocumentCommand('document.inspect')}>다시 확인</button></div><div className="copy-controls"><input aria-label="사본 파일 이름" value={copyName} onChange={event => setCopyName(event.target.value)} /><button disabled={saving.current || !validFolderName(copyName) || !/\.adoc$/i.test(copyName)} onClick={() => keepOrCopy(selected, true)}>다른 이름으로 저장</button></div></div>}
+    {selected && <div className="document-title"><div className="document-heading"><div className="document-name"><button className={`document-star ${props.favorites.includes(active) ? 'starred' : ''}`} aria-label={`${active} ${props.favorites.includes(active) ? t('즐겨찾기 제거') : t('즐겨찾기 추가')}`} aria-pressed={props.favorites.includes(active)} onClick={() => props.onToggleFavorite(active)}>{props.favorites.includes(active) ? '★' : '☆'}</button><h1>{active}</h1></div><span className={dirty(selected) ? 'document-state dirty' : 'document-state'}>{selected.baseline.readOnly || selected.baseline.eol === 'mixed' ? t('읽기 전용') : dirty(selected) ? t('저장하지 않은 변경') : t('저장됨')} · UTF-8{selected.baseline.bom ? ' BOM' : ''} · {selected.baseline.eol.toUpperCase()}</span></div>
+      <div className="document-toolbar"><div className="action-group edit-actions"><button disabled={!!documentCommands().find(command => command.id === 'document.attachment')?.reason()} onClick={() => runDocumentCommand('document.attachment')}>{t('첨부파일 삽입')}</button><button className="save-action" disabled={!!documentCommands().find(command => command.id === 'document.save')?.reason()} onClick={() => runDocumentCommand('document.save')}>{t('저장')}</button>
+        <button className="compact-action" title={t('실행 취소')} aria-label={t('실행 취소')} onClick={() => selected.view && undo(selected.view)}>↶</button><button className="compact-action" title={t('다시 실행')} aria-label={t('다시 실행')} onClick={() => selected.view && redo(selected.view)}>↷</button></div>
+        <details className="document-more"><summary aria-label={t('문서 도구')} title={t('문서 도구')}>⋯</summary><div><button disabled={saving.current} onClick={() => runDocumentCommand('document.external')}>{t('외부 편집기로 열기')}</button><button disabled={saving.current} onClick={() => runDocumentCommand('document.inspect')}>{t('외부 변경 확인')}</button><button disabled={saving.current} onClick={() => runDocumentCommand('document.preserve')}>{t('편집 보존')}</button></div></details>
+        <div className="view-switcher" aria-label={t('문서 보기')}><button aria-pressed={mode === 'source'} onClick={() => runDocumentCommand('document.source')}>{t('원문')}</button><button aria-pressed={mode === 'split'} onClick={() => runDocumentCommand('document.split')}>{t('분할')}</button><button aria-pressed={mode === 'preview'} onClick={() => runDocumentCommand('document.preview')}>{t('미리보기')}</button></div></div></div>}
+    {selected?.external && <div className="external-change" role="status">{selected.external.message}<div className="tools">{selected.external.disk && <button disabled={saving.current} onClick={() => setReview({ tab: selected, disk: selected.external!.disk! })}>{t('변경 비교')}</button>}<button disabled={saving.current} onClick={() => runDocumentCommand('document.inspect')}>{t('다시 확인')}</button></div><div className="copy-controls"><input aria-label={t('사본 파일 이름')} value={copyName} onChange={event => setCopyName(event.target.value)} /><button disabled={saving.current || !validFolderName(copyName) || !/\.adoc$/i.test(copyName)} onClick={() => keepOrCopy(selected, true)}>{t('다른 이름으로 저장')}</button></div></div>}
     {review && <Conflict baseline={review.tab.baseline} disk={review.disk} text={review.tab.text} close={() => setReview(undefined)} resolve={resolve} />}
     <div className={`document-body mode-${mode}`}>
       <div className="editors" hidden={mode === 'preview'}>{[...tabs.current].map(([path, tab]) => <div className="editor-panel" hidden={path !== active} key={path}><Editor tab={tab} attach={(files, paste, position) => { void insertAttachments(tab, files, paste, position); }} changed={() => { scheduleDraft(tab); changed(); }} save={() => void runDocumentCommand('document.save')} onSource={props.onSource} onJump={line => jump(tab, line)} onStats={stats => { if (path === activeRef.current) current.current.onStats?.(stats); }} /></div>)}</div>

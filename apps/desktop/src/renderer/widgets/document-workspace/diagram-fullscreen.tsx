@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { DialogShell } from '../../shared/ui/dialog-shell';
 import { installDiagramNavigation } from '../../shared/lib/diagram-navigation';
+import { t, useI18n } from '../../shared/i18n';
 import './diagram-fullscreen.css';
 
 export interface FullscreenDiagram { title: string; html: string; invoker: HTMLElement }
@@ -8,7 +9,7 @@ export interface FullscreenDiagram { title: string; html: string; invoker: HTMLE
 /** Reuse the rendered, sanitized SVG inside another script-free frame. */
 export function fullscreenDiagram(svg: SVGSVGElement): FullscreenDiagram {
   const source = svg.ownerDocument, doc = source.implementation.createHTMLDocument();
-  const title = `${svg.closest('.metis-d2-diagram') ? 'D2' : 'Mermaid'} 다이어그램 전체 화면`;
+  const title = t('{kind} 다이어그램 전체 화면', { kind: svg.closest('.metis-d2-diagram') ? 'D2' : 'Mermaid' });
   doc.title = title; doc.documentElement.lang = 'ko';
   const policy = doc.createElement('meta'); policy.httpEquiv = 'Content-Security-Policy';
   policy.content = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: https: metis-attachment:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'";
@@ -31,6 +32,7 @@ export function fullscreenDiagram(svg: SVGSVGElement): FullscreenDiagram {
 }
 
 export function DiagramFullscreen({ diagram, close }: { diagram: FullscreenDiagram; close(): void }) {
+  const { t } = useI18n();
   const dispose = useRef(() => {}), dismiss = useRef(close); dismiss.current = close;
   useEffect(() => () => dispose.current(), []);
   const loaded = (event: React.SyntheticEvent<HTMLIFrameElement>) => {
@@ -48,7 +50,7 @@ export function DiagramFullscreen({ diagram, close }: { diagram: FullscreenDiagr
     doc.querySelector<HTMLElement>('.metis-diagram-viewport')?.focus({ preventScroll: true });
     dispose.current = () => { removeNavigation(); doc.removeEventListener('keydown', escape, true); doc.removeEventListener('click', preventNavigation); };
   };
-  return <DialogShell title={diagram.title} className="diagram-fullscreen" description="휠 또는 +/−로 확대·축소 · 드래그로 이동 · Esc로 닫기" close={close} actions={<></>}>
+  return <DialogShell title={diagram.title} className="diagram-fullscreen" description={t('휠 또는 +/−로 확대·축소 · 드래그로 이동 · Esc로 닫기')} close={close} actions={<></>}>
     <iframe title={diagram.title} sandbox="allow-same-origin" srcDoc={diagram.html} onLoad={loaded} />
   </DialogShell>;
 }

@@ -1,6 +1,7 @@
 import type { CompileOptions, D2, Diagram, RenderOptions } from '@d2lang/d2';
 import type { D2Board, Diagnostic, ExtensionDefinition, ExtensionPreviewInput, ExtensionPreviewResult } from '@metis/contracts';
 import { DiagramCache, diagramFingerprint, scopeDiagramSvg } from './diagram-cache';
+import { t } from '../../shared/i18n';
 
 export interface D2CacheEntry { boards?: D2Board[]; error?: string; inputPath: string; dependencies: Map<string, string | undefined> }
 
@@ -16,21 +17,21 @@ export function d2Options(attributes: Record<string, string>): CompileOptions {
   const options: CompileOptions = {};
   const bools = { sketch: 'sketch', center: 'center', appendix: 'forceAppendix', ascii: 'ascii' } as const;
   for (const [attr, key] of Object.entries(bools)) if (attributes[attr] !== undefined) {
-    if (!['true', 'false'].includes(attributes[attr])) throw Error(`${attr}: true 또는 false를 지정하세요.`);
+    if (!['true', 'false'].includes(attributes[attr])) throw Error(t('{attr}: true 또는 false를 지정하세요.', { attr }));
     options[key] = attributes[attr] === 'true';
   }
   const numbers = { theme: ['themeID', 0, 10000], 'dark-theme': ['darkThemeID', 0, 10000], pad: ['pad', 0, 1000], scale: ['scale', 0.05, 10], 'animate-interval': ['animateInterval', 100, 60000] } as const;
   for (const [attr, [key, min, max]] of Object.entries(numbers)) if (attributes[attr] !== undefined) {
     const n = Number(attributes[attr]);
-    if (!attributes[attr].trim() || !Number.isFinite(n) || n < min || n > max || key !== 'scale' && !Number.isInteger(n)) throw Error(`${attr}: ${min}~${max} 범위의 숫자를 지정하세요.`);
+    if (!attributes[attr].trim() || !Number.isFinite(n) || n < min || n > max || key !== 'scale' && !Number.isInteger(n)) throw Error(t('{attr}: {min}~{max} 범위의 숫자를 지정하세요.', { attr, min, max }));
     options[key] = n;
   }
   if (attributes.layout !== undefined) {
-    if (!['dagre', 'elk', 'tala'].includes(attributes.layout)) throw Error('layout: dagre, elk, tala 중 하나를 지정하세요.');
+    if (!['dagre', 'elk', 'tala'].includes(attributes.layout)) throw Error(t('layout: dagre, elk, tala 중 하나를 지정하세요.'));
     options.layout = attributes.layout as CompileOptions['layout'];
   }
   if (attributes['ascii-mode'] !== undefined) {
-    if (!['standard', 'extended'].includes(attributes['ascii-mode'])) throw Error('ascii-mode: standard 또는 extended를 지정하세요.');
+    if (!['standard', 'extended'].includes(attributes['ascii-mode'])) throw Error(t('ascii-mode: standard 또는 extended를 지정하세요.'));
     options.asciiMode = attributes['ascii-mode'] as CompileOptions['asciiMode'];
   }
   if (attributes.target !== undefined) options.target = attributes.target;
@@ -38,11 +39,11 @@ export function d2Options(attributes: Record<string, string>): CompileOptions {
 }
 
 export function d2Path(from: string, target: string): string {
-  if (!target || /[\\:%?#\x00-\x1f]/.test(target) || target.startsWith('/')) throw Error('D2 의존 파일은 작업 공간 내부 상대 경로를 사용하세요.');
+  if (!target || /[\\:%?#\x00-\x1f]/.test(target) || target.startsWith('/')) throw Error(t('D2 의존 파일은 작업 공간 내부 상대 경로를 사용하세요.'));
   const parts = from.split('/').slice(0, -1);
   for (const part of target.split('/')) {
-    if (part === '..') { if (!parts.length) throw Error('작업 공간 밖의 D2 의존 파일입니다.'); parts.pop(); }
-    else if (part && part !== '.') { if (part.startsWith('.')) throw Error('숨김 경로는 D2 의존 파일로 사용할 수 없습니다.'); parts.push(part); }
+    if (part === '..') { if (!parts.length) throw Error(t('작업 공간 밖의 D2 의존 파일입니다.')); parts.pop(); }
+    else if (part && part !== '.') { if (part.startsWith('.')) throw Error(t('숨김 경로는 D2 의존 파일로 사용할 수 없습니다.')); parts.push(part); }
   }
   return parts.join('/');
 }
@@ -62,14 +63,15 @@ export function d2Diagnostic(error: unknown, path: string, line: number, inputPa
   const sourceLine = range ? Number(range[2]) + (range[1] === inputPath ? line : 1) : line;
   const message = detail.errmsg.replaceAll(inputPath, path);
   const prefix = `${path}:${range ? Number(range[2]) + 1 : 1}:`;
-  return { relativePath: range && range[1] !== inputPath ? range[1] : path, line: sourceLine, message: `D2 렌더링 오류: ${range?.[1] === inputPath && message.startsWith(prefix) ? `${path}:${sourceLine}:${message.slice(prefix.length)}` : message}`.slice(0, 10000) };
+  const detailMessage = range?.[1] === inputPath && message.startsWith(prefix) ? `${path}:${sourceLine}:${message.slice(prefix.length)}` : message;
+  return { relativePath: range && range[1] !== inputPath ? range[1] : path, line: sourceLine, message: t('D2 렌더링 오류: {message}', { message: detailMessage }).slice(0, 10000) };
 }
 
 function boards(diagram: Diagram, prefix = ''): Array<{ name: string; diagram: Diagram }> {
   const result = diagram.isFolderOnly ? [] : [{ name: prefix || 'root', diagram }];
   for (const kind of ['layers', 'scenarios', 'steps'] as const) for (const child of diagram[kind] ?? []) {
     if (child) result.push(...boards(child, [prefix, kind, child.name].filter(Boolean).join('.')));
-    if (result.length > 100) throw Error('D2 보드는 블록당 100개까지 표시할 수 있습니다.');
+    if (result.length > 100) throw Error(t('D2 보드는 블록당 100개까지 표시할 수 있습니다.'));
   }
   return result;
 }
@@ -87,9 +89,9 @@ async function embedImages(diagram: Diagram, path: string, read: (path: string) 
     // D2 0.1.34 serializes Go's url.URL, despite declaring icon as string.
     const icon = shape.icon as unknown as string | { Scheme: string; Path: string; Opaque: string };
     if (typeof icon === 'string' ? /^(?:https:\/\/|data:image\/)/i.test(icon) : ['https', 'data'].includes(icon.Scheme)) continue;
-    if (typeof icon !== 'string' && icon.Scheme) throw Error('D2 이미지는 로컬 상대 경로, HTTPS 또는 data URL을 사용하세요.');
+    if (typeof icon !== 'string' && icon.Scheme) throw Error(t('D2 이미지는 로컬 상대 경로, HTTPS 또는 data URL을 사용하세요.'));
     const target = d2Path(path, typeof icon === 'string' ? icon : icon.Path), type = mime[target.split('.').pop()!.toLowerCase()];
-    if (!type) throw Error(`지원하지 않는 D2 이미지 형식: ${target}`);
+    if (!type) throw Error(t('지원하지 않는 D2 이미지 형식: {target}', { target }));
     const url = dataUrl(await read(target), type);
     shape.icon = (typeof icon === 'string' ? url : { Scheme: 'data', Opaque: url.slice(5) }) as unknown as string;
   }
@@ -112,12 +114,12 @@ export async function renderD2Preview(input: ExtensionPreviewInput, signal: Abor
   const read = (path: string): Promise<Uint8Array> => {
     if (signal.aborted) return Promise.reject(Error('Cancelled'));
     if (!files.has(path)) {
-      if (files.size >= 64) return Promise.reject(Error('D2 의존 파일은 문서당 64개까지 지원합니다.'));
+      if (files.size >= 64) return Promise.reject(Error(t('D2 의존 파일은 문서당 64개까지 지원합니다.')));
       files.set(path, (async () => {
-        if (!input.readD2File) throw Error('D2 의존 파일을 읽을 수 없습니다.');
+        if (!input.readD2File) throw Error(t('D2 의존 파일을 읽을 수 없습니다.'));
         const value = await input.readD2File(path);
         totalBytes += value.byteLength;
-        if (totalBytes > 32 * 1024 * 1024) throw Error('D2 의존 파일 합계가 32 MiB를 초과했습니다.');
+        if (totalBytes > 32 * 1024 * 1024) throw Error(t('D2 의존 파일 합계가 32 MiB를 초과했습니다.'));
         return value;
       })());
     }
@@ -196,8 +198,8 @@ export async function renderD2Preview(input: ExtensionPreviewInput, signal: Abor
               rendered.push(renderOptions.ascii ? { name: board.name, svg: '', ascii: output } : { name: board.name, svg: output });
             }
           }
-          if (!rendered.length) throw Error('표시할 D2 보드가 없습니다.');
-          if (rendered.some(b => b.svg.length > 4 * 1024 * 1024 || (b.ascii?.length ?? 0) > 1024 * 1024) || rendered.reduce((n, b) => n + b.svg.length + (b.ascii?.length ?? 0), 0) > 16 * 1024 * 1024) throw Error('D2 출력 한도를 초과했습니다. 보드를 나누거나 target을 지정하세요.');
+          if (!rendered.length) throw Error(t('표시할 D2 보드가 없습니다.'));
+          if (rendered.some(b => b.svg.length > 4 * 1024 * 1024 || (b.ascii?.length ?? 0) > 1024 * 1024) || rendered.reduce((n, b) => n + b.svg.length + (b.ascii?.length ?? 0), 0) > 16 * 1024 * 1024) throw Error(t('D2 출력 한도를 초과했습니다. 보드를 나누거나 target을 지정하세요.'));
           if (signal.aborted) break;
           cache.set(key, { boards: rendered, inputPath, dependencies }, rendered.reduce((n, b) => n + (b.svg.length + (b.ascii?.length ?? 0)) * 2, dependencies.size * 512));
         }
@@ -219,8 +221,8 @@ export async function renderD2Preview(input: ExtensionPreviewInput, signal: Abor
 }
 
 export const d2Extension: ExtensionDefinition = {
-  id: 'd2', name: 'D2 다이어그램', defaultEnabled: true,
-  description: '[d2] 블록의 레이아웃·테마·스케치·수식·이미지·다중 보드를 표시합니다. 비활성화하면 원문 코드를 표시합니다.',
+  id: 'd2', name: t('D2 다이어그램'), defaultEnabled: true,
+  description: t('[d2] 블록의 레이아웃·테마·스케치·수식·이미지·다중 보드를 표시합니다. 비활성화하면 원문 코드를 표시합니다.'),
   activate(api) {
     const cache = new DiagramCache<D2CacheEntry>();
     api.preview('diagrams', (input, signal) => renderD2Preview(input, signal, createD2, cache));

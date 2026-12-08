@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 
 export type PreviewTheme = 'default' | 'dark' | 'sepia';
 export interface WorkspaceAppearanceV1 {
@@ -70,6 +71,7 @@ export function readAppearance(raw: string | null): WorkspaceAppearanceV1 {
   return structuredClone(defaultAppearance);
 }
 export function useAppearance(workspaceKey?: string) {
+  const { t } = useI18n();
   const key = workspaceKey ? `metis.appearance.v1.${workspaceKey}` : '';
   const load = () => key ? readAppearance(localStorage.getItem(key)) : structuredClone(defaultAppearance);
   const [stored, setStored] = useState(() => ({ key, value: load() }));
@@ -78,9 +80,9 @@ export function useAppearance(workspaceKey?: string) {
   useEffect(() => { setStored({ key, value: load() }); setWarning(''); }, [key]);
   function update(next: WorkspaceAppearanceV1) {
     const normalized = normalizeAppearance(next); setStored({ key, value: normalized });
-    if (!key) { setWarning('폰트와 테마를 저장하려면 작업 공간을 여세요.'); return; }
+    if (!key) { setWarning(t('폰트와 테마를 저장하려면 작업 공간을 여세요.')); return; }
     try { localStorage.setItem(key, JSON.stringify(normalized)); setWarning(''); }
-    catch { setWarning('글꼴과 테마 설정을 저장하지 못했습니다. 현재 창에만 적용됩니다.'); }
+    catch { setWarning(t('글꼴과 테마 설정을 저장하지 못했습니다. 현재 창에만 적용됩니다.')); }
   }
   return { value, warning, update, reset: () => update({ ...defaultAppearance, customCssEnabled: false }) };
 }

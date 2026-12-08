@@ -10,6 +10,7 @@ import { SemanticPanel } from '../features/semantic-diff';
 import { ProposalPanel } from '../features/proposal';
 import { Relations } from '../features/relations';
 import { GettingStarted } from '../features/getting-started';
+import { t } from '../shared/i18n';
 
 export function TaskWorkspace({ tab, active, operations, session, documents, documentPath, close, open, execute, showHints, setCanClose }: {
   tab: ToolTab; active: boolean; operations: ReviewOperations; session?: Session;
@@ -19,7 +20,7 @@ export function TaskWorkspace({ tab, active, operations, session, documents, doc
 }) {
   const guard = useCallback((allowed: boolean) => setCanClose(tab.id, allowed), [tab.id, setCanClose]);
   const draft = (path: string) => documents.current?.draft(path);
-  const restore: Parameters<typeof GitPanel>[0]['restore'] = (disk, text, expected) => documents.current?.restoreDraft(disk, text, expected) ?? Promise.resolve('편집기를 사용할 수 없습니다.');
+  const restore: Parameters<typeof GitPanel>[0]['restore'] = (disk, text, expected) => documents.current?.restoreDraft(disk, text, expected) ?? Promise.resolve(t('편집기를 사용할 수 없습니다.'));
   return <div className="tool-workspace" role="tabpanel" id={`tool-panel-${tab.id}`} aria-labelledby={`tool-tab-${tab.id}`} hidden={!active}>
     <TaskProvider tab={tab} active={active} operations={operations} setCanClose={guard}>
       {tab.kind === 'help' ? <GettingStarted workspace={session?.name} documentPath={documentPath} readOnly={session?.readOnly} close={close} showHints={showHints} execute={execute} /> : session && <>

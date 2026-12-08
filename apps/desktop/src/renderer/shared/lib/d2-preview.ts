@@ -1,4 +1,5 @@
 import type { D2ExportFormat, D2ExportRequest, PreviewAsset } from '@metis/contracts';
+import { t } from '../i18n';
 import { safeD2Svg } from './d2-svg';
 
 export const d2PreviewStyles = `
@@ -23,7 +24,7 @@ export const d2PreviewStyles = `
 export function d2BoardLabel(name: string): string {
   const [kind, ...path] = name.split('.');
   const prefix = ({ layers: '상세', scenarios: '시나리오', steps: '단계' } as Record<string, string>)[kind];
-  return prefix ? `${prefix} · ${path.join(' / ')}` : name;
+  return prefix ? `${t(prefix)} · ${path.join(' / ')}` : name;
 }
 
 /** Host-side events keep the preview's script-free CSP intact. */
