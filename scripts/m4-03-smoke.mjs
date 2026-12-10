@@ -75,6 +75,21 @@ try {
   await page.getByRole('alert').filter({ hasText: 'metis-starter.adoc 파일이 이미 있습니다.' }).waitFor();
   assert.equal(await readFile(starterPath, 'utf8'), editedStarter);
   checks.push('loading the starter again preserves the edited file');
+  await uiCommand(page, '폴더 닫기');
+  const startWithSample = page.getByRole('main').getByRole('button', { name: '샘플로 시작', exact: true });
+  await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }); });
+  await startWithSample.click();
+  await page.locator('footer').filter({ hasText: '폴더 선택을 취소했습니다.' }).waitFor();
+  const firstRunFolder = path.join(run, 'first-run-sample');
+  await mkdir(firstRunFolder);
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, firstRunFolder);
+  await startWithSample.click();
+  await preview.getByRole('heading', { name: 'AsciiDoc 기본 문법', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '분할', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await readdir(firstRunFolder), [starterName]);
+  checks.push('welcome sample action can be cancelled and retried and opens the sample in split view in the chosen folder');
   await writeFile(path.join(run, 'results.json'), JSON.stringify({ packaged: !!packaged, checks }, null, 2)); console.log(JSON.stringify({ run, checks }, null, 2));
 } catch (error) { console.error('Completed:', checks); if (page) console.error(await page.locator('body').innerText().catch(() => '')); throw error; }
 finally { await app.close(); }

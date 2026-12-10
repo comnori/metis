@@ -12,6 +12,20 @@ const app = await electron.launch({ executablePath: packaged || executablePath, 
 try {
   const page = await app.firstWindow(); page.setDefaultTimeout(15000); page.on('dialog', d => { void d.dismiss().catch(() => {}); });
   await app.evaluate(({ BrowserWindow, dialog }, fixture) => { BrowserWindow.getAllWindows()[0].showInactive(); dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture] }); dialog.showMessageBoxSync = () => 1; }, fixture);
+  const contrast = await page.locator('.footer-status-text').evaluate(status => {
+    function luminance(rgb) {
+      const [r, g, b] = rgb.match(/\d+/g).map(Number).map(value => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const text = luminance(getComputedStyle(status).color);
+    const background = luminance(getComputedStyle(status.closest('footer')).backgroundColor);
+    return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+  });
+  assert.ok(contrast >= 4.5, `Status text contrast: ${contrast}`);
+  checks.push(`default status text contrast is ${contrast.toFixed(2)}:1`);
   await page.getByRole('button', { name: '폴더 열기', exact: true }).first().click(); await page.getByRole('button', { name: '≡note.adoc', exact: true }).click();
   const editor = page.locator('.editor-panel:not([hidden]) .cm-content'); await editor.waitFor();
   await page.getByRole('button', { name: '편집기로 바로 이동', exact: true }).focus(); await page.keyboard.press('Enter');

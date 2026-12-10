@@ -243,6 +243,7 @@ footer {
   gap: 12px;
 }
 .footer-status-text {
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

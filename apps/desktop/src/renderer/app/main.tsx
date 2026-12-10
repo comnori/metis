@@ -275,7 +275,7 @@ function App() {
       {entry.kind === 'document' && <><button className={`file-star ${favorites.includes(entry.relativePath) ? 'starred' : ''}`} aria-label={`${entry.name} ${favorites.includes(entry.relativePath) ? '즐겨찾기 제거' : '즐겨찾기 추가'}`} aria-pressed={favorites.includes(entry.relativePath)} onClick={() => toggleFavorite(entry.relativePath)}>{favorites.includes(entry.relativePath) ? '★' : '☆'}</button><button className="file-more" disabled={busy || loading || session?.readOnly} aria-label={`${entry.name} 파일 변경`} onClick={() => setChangingFile(entry.relativePath)}>⋯</button></>}
     </div>{entry.kind === 'directory' && expanded.has(entry.relativePath) && treeRows(entry.relativePath, depth + 1)}</React.Fragment>);
   }
-  async function changeWorkspace(work: () => Promise<Result<Session>>) {
+  async function changeWorkspace(work: () => Promise<Result<Session>>, afterOpen?: (selected: Session) => Promise<void>) {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError('');
     try {
@@ -286,9 +286,11 @@ function App() {
       setSession(result.value); setWarning(result.value.warning ?? ''); setCreating(undefined); setCenterView('documents'); setActiveAnalysis(undefined);
       documents.current?.clear(); setEntries([]); setTree({}); setExpanded(new Set()); setFolder('');
       await list(result.value, '');
+      if (afterOpen) await afterOpen(result.value);
     } finally { await loadRecents(); locked.current = false; setBusy(false); }
   }
-  const open = () => changeWorkspace(() => window.metis.openWorkspace({ requestId: requestId() }));
+  const chooseWorkspace = () => window.metis.openWorkspace({ requestId: requestId() });
+  const open = () => changeWorkspace(chooseWorkspace);
   function beginCreate(kind: 'workspace' | 'directory' | 'document') { setName(kind === 'document' ? 'untitled.adoc' : ''); setError(''); setCreating(kind); }
   async function create(event: React.FormEvent) {
     event.preventDefault();
@@ -310,18 +312,23 @@ function App() {
       }
     } finally { locked.current = false; setBusy(false); }
   }
+  async function openStarterSample(selected: Session) {
+    if (selected.readOnly) { setError('샘플을 만들려면 쓰기 가능한 폴더를 선택하세요.'); return; }
+    const result = await call(() => window.metis.loadStarterSample(scope(selected)));
+    if (!result.ok) { report(result); return; }
+    await list(selected, '');
+    documents.current?.open(result.value, 1);
+    setCenterView('documents');
+    setStatus('시작 샘플을 분할 보기로 열었습니다.');
+  }
   async function loadStarterSample() {
-    if (!session || locked.current) return;
+    if (!session) return changeWorkspace(chooseWorkspace, openStarterSample);
+    if (locked.current) return;
     locked.current = true;
     setBusy(true);
     setError('');
     try {
-      const result = await call(() => window.metis.loadStarterSample(scope(session)));
-      if (!result.ok) { report(result); return; }
-      await list(session, '');
-      documents.current?.open(result.value, 1);
-      setCenterView('documents');
-      setStatus('시작 샘플을 분할 보기로 열었습니다.');
+      await openStarterSample(session);
     } finally {
       locked.current = false;
       setBusy(false);
@@ -398,7 +405,7 @@ function App() {
     { id: 'workspace.create', label: '새 작업 공간', reason: blocked, run: () => beginCreate('workspace') },
     { id: 'workspace.close', label: '폴더 닫기', reason: needsWorkspace, run: close },
     { id: 'workspace.refresh', label: '폴더 새로 고침', reason: folderReady, run: () => list(session!, folder) },
-    { id: 'workspace.loadStarterSample', label: '시작 샘플 불러오기', reason: writable, run: loadStarterSample },
+    { id: 'workspace.loadStarterSample', label: session ? '시작 샘플 불러오기' : '샘플로 시작', reason: session ? writable : blocked, run: loadStarterSample },
     { id: 'workspace.newDocument', label: '새 문서', reason: writable, run: () => beginCreate('document') },
     { id: 'workspace.newDirectory', label: '새 폴더', reason: writable, run: () => beginCreate('directory') },
     { id: 'search.text', label: '검색', shortcut: 'Ctrl/Cmd+Shift+F', reason: needsWorkspace, run: () => { setSearchMode('text'); if (layout.narrow) layout.setMobile('left'); layout.update({ ...layout.value, left: { ...layout.value.left, open: true, active: 'search' } }); } },
@@ -493,8 +500,8 @@ function App() {
       {toolTabs.map(tab => <TaskWorkspace key={`${tab.kind === 'help' ? 'window' : taskScope}:${tab.id}`} tab={tab} active={centerView === tab.id} operations={operations} session={session} documents={documents} documentPath={document?.relativePath} close={() => closeTool(tab.id, true)} setCanClose={setTabCanClose} open={(source, revision) => { setCenterView('documents'); void read({ name: source.relativePath, relativePath: source.relativePath, kind: 'document' }, source.line, revision); }} execute={id => { if (id.startsWith('document.')) setCenterView('documents'); void dispatch(id); }} showHints={() => { setHintsHidden(false); setStatus('시작 화면 안내를 다시 표시합니다.'); }} />)}
       {centerView === 'documents' && !document &&
       <div className="empty"><div className="mark">M</div><h1>{session ? '작업 공간을 열었습니다.' : '문서가 있는 곳에서 시작하세요.'}</h1>
-        <p>{session ? loading ? '현재 폴더의 문서 목록을 읽고 있습니다.' : entries.length ? '왼쪽 파일 패널에서 문서를 선택하세요.' : '현재 폴더에 표시할 AsciiDoc 문서가 없습니다.' : '기존 폴더를 열거나 빈 작업 공간을 만드세요.'}</p>
-        <div className="empty-actions">{!session ? <>{commandButton('workspace.open')}{commandButton('workspace.create')}</> : <>{commandButton('workspace.newDocument', '이 폴더에 문서 만들기')}{commandButton('workspace.loadStarterSample')}<button onClick={() => { if (layout.narrow) layout.setMobile('left'); else layout.update({ ...layout.value, left: { ...layout.value.left, active: 'files', open: true } }); filesButton.current?.focus(); }}>파일 목록 보기</button></>}</div>
+        <p>{session ? loading ? '현재 폴더의 문서 목록을 읽고 있습니다.' : entries.length ? '왼쪽 파일 패널에서 문서를 선택하세요.' : '현재 폴더에 표시할 AsciiDoc 문서가 없습니다.' : '샘플로 시작하면 선택한 폴더에 편집할 수 있는 예제 문서를 만듭니다.'}</p>
+        <div className="empty-actions">{!session ? <>{commandButton('workspace.loadStarterSample')}{commandButton('workspace.open')}{commandButton('workspace.create')}</> : <>{commandButton('workspace.newDocument', '이 폴더에 문서 만들기')}{commandButton('workspace.loadStarterSample')}<button onClick={() => { if (layout.narrow) layout.setMobile('left'); else layout.update({ ...layout.value, left: { ...layout.value.left, active: 'files', open: true } }); filesButton.current?.focus(); }}>파일 목록 보기</button></>}</div>
         {session?.readOnly && <p>읽기 전용 작업 공간입니다. 새 문서를 만들려면 쓰기 가능한 폴더를 여세요.</p>}
         {!hideHints && <section className="welcome-hint" aria-label="첫 사용 안내"><p>폴더 선택 → .adoc 문서 만들기 → 원문 작성 → 저장 → 다시 열기</p><button onClick={() => openTool('help')}>작성 방법과 예제 보기</button> <button onClick={() => { setHintsHidden(true); window.document.querySelector<HTMLButtonElement>(".empty-actions button")?.focus(); }}>안내 건너뛰기</button><p>건너뛰어도 사이드바의 ‘도움말’에서 다시 볼 수 있습니다.</p></section>}
       </div>}</main>
